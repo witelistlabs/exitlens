@@ -10,6 +10,7 @@ import { memoText, sha256Hex, signedMessage, stableStringify, MEMO_PROGRAM_ID } 
 import { formatUsd, formatWhen } from "@/lib/format";
 import { JOURNAL_KEY } from "@/components/PlanView";
 import { Eyebrow, Kind, Panel, Timestamp } from "@/components/ui";
+import { maskOffensive } from "@/lib/moderation";
 
 function useJournal(): [JournalEntry[], (next: JournalEntry[]) => void] {
   const raw = useSyncExternalStore(
@@ -173,7 +174,7 @@ export function JournalView() {
           <Panel key={entry.id}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-sm font-medium">{entry.token.symbol || "Token"} · {entry.token.name || entry.token.mint}</h2>
+                <h2 className="text-sm font-medium">{maskOffensive(entry.token.symbol) || "Token"} · {maskOffensive(entry.token.name) || entry.token.mint}</h2>
                 <p className="num text-xs text-muted">{entry.token.mint}</p>
               </div>
               <div className="text-right">

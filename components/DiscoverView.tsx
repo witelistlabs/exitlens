@@ -192,7 +192,7 @@ export function DiscoverView() {
                     <tr key={row.id} className="border-t border-line">
                       <td className="py-2">
                         <button className="text-left" onClick={() => openMint(row.mint)}>
-                          <span className="block">{row.symbol || "Unknown"} · {maskOffensive(row.name) || shortMint(row.mint)}</span>
+                          <span className="block">{maskOffensive(row.symbol) || "Unknown"} · {maskOffensive(row.name) || shortMint(row.mint)}</span>
                           <span className="text-xs text-muted">{row.dex || "DEX unavailable"}{row.poolName ? ` · ${maskOffensive(row.poolName)}` : ""}</span>
                         </button>
                       </td>
@@ -208,7 +208,7 @@ export function DiscoverView() {
             <div className="space-y-2 md:hidden">
               {trending.map((row) => (
                 <button key={row.id} className="block w-full border border-line bg-bg p-3 text-left" onClick={() => openMint(row.mint)}>
-                  <span className="block text-sm">{row.symbol || "Unknown"} · {row.dex || "DEX unavailable"}</span>
+                  <span className="block text-sm">{maskOffensive(row.symbol) || "Unknown"} · {row.dex || "DEX unavailable"}</span>
                   <span className="num mt-1 block text-xs text-muted">Price {formatUsd(row.priceUsd)} · Liquidity {formatUsd(row.liquidityUsd)} · 24h {formatUsd(row.volume24hUsd)}</span>
                   <span className="mt-1 block text-xs">Liquidity band <CategoryText category={row.liquidityBand} /></span>
                 </button>
@@ -225,7 +225,7 @@ export function DiscoverView() {
             {recent.map((item) => (
               <button key={item.mint} className="flex w-full items-center justify-between gap-3 border border-line px-3 py-2 text-left" onClick={() => openMint(item.mint)}>
                 <span>
-                  <span className="block text-sm">{item.symbol || shortMint(item.mint)}</span>
+                  <span className="block text-sm">{maskOffensive(item.symbol) || shortMint(item.mint)}</span>
                   <span className="num text-xs text-muted">{formatUsd(item.priceUsd)} · {formatUsd(item.liquidityUsd)} · {formatUsd(item.volume24hUsd)}</span>
                 </span>
                 <span className="text-right text-xs">
@@ -256,7 +256,7 @@ function RowList({ rows, onOpen }: { rows: MarketRow[]; onOpen: (mint: string) =
       {rows.map((row) => (
         <button key={row.id} className="flex w-full items-center justify-between gap-3 border border-line px-3 py-2 text-left" onClick={() => onOpen(row.mint)}>
           <span>
-            <span className="block text-sm">{row.symbol || "Unknown"} · {maskOffensive(row.name) || shortMint(row.mint)}</span>
+            <span className="block text-sm">{maskOffensive(row.symbol) || "Unknown"} · {maskOffensive(row.name) || shortMint(row.mint)}</span>
             <span className="num text-xs text-muted">{formatUsd(row.priceUsd)} · Liquidity {formatUsd(row.liquidityUsd)} · 24h {formatUsd(row.volume24hUsd)}</span>
           </span>
           <CategoryText category={row.liquidityBand} />
