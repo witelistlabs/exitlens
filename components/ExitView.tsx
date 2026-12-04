@@ -92,8 +92,14 @@ export function ExitView() {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <Kind kind={referenceOverride != null ? "estimated" : detail.referencePriceUsd == null ? "unavailable" : "indicative"} />
-          <span>{referenceOverride != null ? "Your reference price input." : "CoinGecko reference price. This is market data, separate from the Jupiter quote."}</span>
+          <Kind kind={referenceOverride != null ? "estimated" : detail.referencePriceUsd == null ? "unavailable" : detail.demo ? "sample" : "indicative"} />
+          <span>
+            {referenceOverride != null
+              ? "Your reference price input."
+              : detail.demo
+                ? "Recorded sample reference price, separate from the quote."
+                : "CoinGecko reference price. This is market data, separate from the Jupiter quote."}
+          </span>
           <span className="num">About {reference && reference > 0 ? (sizeUsd / reference).toLocaleString("en-GB", { maximumFractionDigits: 4 }) : "unavailable"} tokens at that price.</span>
         </div>
       </Panel>
@@ -145,18 +151,26 @@ export function ExitView() {
         <Panel>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-medium">Adverse price impact</h2>
-            <Kind kind="estimated" />
+            <Kind kind={detail.demo || ladder?.demo ? "sample" : "estimated"} />
           </div>
           <LadderChart rungs={ladder?.rungs ?? []} field="impact" />
-          <p className="mt-2 text-xs text-muted">Impact is the Jupiter reading. It is separate from pool liquidity and from quoted proceeds.</p>
+          <p className="mt-2 text-xs text-muted">
+            {detail.demo || ladder?.demo
+              ? "Recorded sample impact. It is separate from pool liquidity and from quoted proceeds."
+              : "Impact is the Jupiter reading. It is separate from pool liquidity and from quoted proceeds."}
+          </p>
         </Panel>
       </div>
       <Panel>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-medium">Pool liquidity</h2>
-          <Kind kind="observed" />
+          <Kind kind={detail.demo ? "sample" : "observed"} />
         </div>
-        <p className="mb-3 text-xs text-muted">Observed pool reserves. They are not the quote and they are not the price impact.</p>
+        <p className="mb-3 text-xs text-muted">
+          {detail.demo
+            ? "Recorded pool reserves. They are separate from the quote and from price impact."
+            : "Observed pool reserves. They are not the quote and they are not the price impact."}
+        </p>
         <ul className="space-y-2 text-sm">
           {detail.pools.map((pool) => (
             <li key={pool.address} className="flex justify-between gap-3 border-b border-line py-1">

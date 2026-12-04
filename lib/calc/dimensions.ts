@@ -129,7 +129,10 @@ export function buildCoreDimensions(input: {
   top10Percent: number | null;
   holdersUpdatedAt: string | null;
   observedAt: string;
+  sample?: boolean;
 }): Dimension[] {
+  const sample = input.sample === true;
+  const recorded = (kind: "observed" | "historical"): DataKind => (sample ? "sample" : kind);
   const depth = liquidityDepthCategory(input.concentration.totalUsd);
   const share = topShareCategory(input.concentration.topShare);
   const liquidityCategory = highestCategory([depth, share]);
@@ -172,7 +175,7 @@ export function buildCoreDimensions(input: {
     ],
     rule: [...DEPTH_RULE, ...SHARE_RULE],
     observedAt: input.observedAt,
-    dataKind: "observed",
+    dataKind: recorded("observed"),
   };
 
   const volatilityDimension: Dimension = {
@@ -193,7 +196,7 @@ export function buildCoreDimensions(input: {
     ],
     rule: VOLATILITY_RULE,
     observedAt: input.observedAt,
-    dataKind: "historical",
+    dataKind: recorded("historical"),
   };
 
   const controlDimension: Dimension = {
@@ -214,7 +217,7 @@ export function buildCoreDimensions(input: {
     ],
     rule: CONTROL_RULE,
     observedAt: input.observedAt,
-    dataKind: input.mint === "unknown" && input.freeze === "unknown" ? "unavailable" : "observed",
+    dataKind: input.mint === "unknown" && input.freeze === "unknown" ? "unavailable" : recorded("observed"),
   };
 
   const activityDimension: Dimension = {
@@ -236,7 +239,7 @@ export function buildCoreDimensions(input: {
     ],
     rule: [...AGE_RULE, ...VOLUME_RULE, ...QUALITY_RULE],
     observedAt: input.observedAt,
-    dataKind: "observed",
+    dataKind: recorded("observed"),
   };
 
   const holderDimension: Dimension = {
@@ -249,7 +252,9 @@ export function buildCoreDimensions(input: {
         : `Top 10 holders ${formatPct(input.top10Percent)}.`,
     explanation:
       holders == null
-        ? "CoinGecko did not return a holder distribution, so this is unavailable. ExitLens does not estimate it from holder count."
+        ? sample
+          ? "The recorded sample has no holder distribution, so this is unavailable. ExitLens does not estimate it."
+          : "CoinGecko did not return a holder distribution, so this is unavailable. ExitLens does not estimate it from holder count."
         : `The top 10 holder share is ${formatPct(input.top10Percent ?? 0)}.`,
     raw: [
       { label: "Top 10 share", value: input.top10Percent == null ? "Unavailable" : formatPct(input.top10Percent) },
@@ -257,7 +262,7 @@ export function buildCoreDimensions(input: {
     ],
     rule: HOLDER_RULE,
     observedAt: input.holdersUpdatedAt ?? input.observedAt,
-    dataKind: input.top10Percent == null ? "unavailable" : "observed",
+    dataKind: input.top10Percent == null ? "unavailable" : recorded("observed"),
   };
 
   return [liquidity, volatilityDimension, controlDimension, activityDimension, holderDimension];

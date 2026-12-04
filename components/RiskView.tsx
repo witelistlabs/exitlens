@@ -71,15 +71,23 @@ export function RiskView() {
           <Eyebrow>Reference price</Eyebrow>
           <p className="num mt-2 text-lg">{formatUsd(detail.referencePriceUsd)}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Kind kind={detail.referenceSource ? "indicative" : "unavailable"} />
+            <Kind kind={detail.demo ? "sample" : detail.referenceSource ? "indicative" : "unavailable"} />
           </div>
-          <p className="mt-2 text-xs text-muted">{detail.referenceSource === "coingecko_coin" ? "CoinGecko coin price." : detail.referenceSource === "coingecko_onchain" ? "CoinGecko on-chain token price." : "No reference price was returned."}</p>
+          <p className="mt-2 text-xs text-muted">
+            {detail.demo || detail.referenceSource === "recorded_sample"
+              ? "Recorded sample reference price."
+              : detail.referenceSource === "coingecko_coin"
+                ? "CoinGecko coin price."
+                : detail.referenceSource === "coingecko_onchain"
+                  ? "CoinGecko on-chain token price."
+                  : "No reference price was returned."}
+          </p>
         </Panel>
         <Panel>
           <Eyebrow>FDV</Eyebrow>
-          <p className="mt-2 text-xs text-muted">On-chain {formatUsd(detail.fdvOnchainUsd)}</p>
-          <p className="text-xs text-muted">Coin data {formatUsd(detail.fdvCoinUsd)}</p>
-          <div className="mt-2"><Kind kind="indicative" /></div>
+          <p className="mt-2 text-xs text-muted">{detail.demo ? "Recorded on-chain figure" : "On-chain"} {formatUsd(detail.fdvOnchainUsd)}</p>
+          <p className="text-xs text-muted">{detail.demo ? "Recorded coin figure" : "Coin data"} {formatUsd(detail.fdvCoinUsd)}</p>
+          <div className="mt-2"><Kind kind={detail.demo ? "sample" : "indicative"} /></div>
         </Panel>
         <Panel>
           <Eyebrow>24h volume</Eyebrow>
@@ -102,7 +110,7 @@ export function RiskView() {
       <Panel>
         <div className="mb-2 flex items-center justify-between gap-3">
           <h2 className="text-sm font-medium">Daily closes</h2>
-          <Kind kind="historical" />
+          <Kind kind={detail.demo ? "sample" : "historical"} />
         </div>
         <p className="mb-2 text-xs text-muted">{detail.ohlcvPoolName || "Deepest pool"} · {detail.ohlcvPoolAddress ? shortMint(detail.ohlcvPoolAddress) : "Pool unavailable"}</p>
         <CloseChart candles={detail.candles} />

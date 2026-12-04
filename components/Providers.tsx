@@ -25,7 +25,7 @@ function WalletShell({ children }: { children: ReactNode }) {
             uri: window.location.origin,
             icon: "/icon.svg",
           },
-          chains: ["solana:devnet", "solana:mainnet"],
+          chains: ["solana:devnet"],
         });
       })
       .catch(() => {

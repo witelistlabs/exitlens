@@ -12,6 +12,8 @@ describe("recorded sample and response mapping", () => {
     expect(token.dimensions.find((dimension) => dimension.id === "liquidity")?.category).toBe("high");
     expect(token.dimensions.find((dimension) => dimension.id === "holders")?.category).toBe("moderate");
     expect(token.dimensions.find((dimension) => dimension.id === "control")?.category).toBe("low");
+    expect(token.referenceSource).toBe("recorded_sample");
+    expect(token.dimensions.every((dimension) => dimension.dataKind === "sample")).toBe(true);
     const ladder = sampleLadder({
       mint: token.mint,
       decimals: 6,

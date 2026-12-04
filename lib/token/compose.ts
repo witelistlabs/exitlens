@@ -34,6 +34,7 @@ export function composeToken(draft: Omit<TokenDetail, "pools" | "concentration" 
     top10Percent: draft.holders.top10Percent,
     holdersUpdatedAt: draft.holders.updatedAt,
     observedAt: draft.fetchedAt,
+    sample: draft.demo,
   });
   const notes = factorNotes({
     deepestDays: deepest?.ageDays ?? null,

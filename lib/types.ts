@@ -38,7 +38,7 @@ export type TokenDetail = {
   priceOnchainUsd: number | null;
   priceCoinUsd: number | null;
   referencePriceUsd: number | null;
-  referenceSource: "coingecko_coin" | "coingecko_onchain" | null;
+  referenceSource: "coingecko_coin" | "coingecko_onchain" | "recorded_sample" | null;
   fdvOnchainUsd: number | null;
   fdvCoinUsd: number | null;
   marketCapUsd: number | null;

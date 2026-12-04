@@ -60,6 +60,7 @@ export function DiscoverView() {
   const [rows, setRows] = useState<MarketRow[]>([]);
   const [trendingAt, setTrendingAt] = useState<string | null>(null);
   const [trendingMessage, setTrendingMessage] = useState<string | null>(null);
+  const [trendingDemo, setTrendingDemo] = useState<boolean | null>(null);
   const [trendingError, setTrendingError] = useState<string | null>(null);
   const [trendingLoading, setTrendingLoading] = useState(true);
   const recent = useRecent();
@@ -70,12 +71,13 @@ export function DiscoverView() {
     let cancel = false;
     void fetch("/api/trending")
       .then(async (response) => {
-        const body = (await response.json()) as { rows?: MarketRow[]; fetchedAt?: string; message?: string | null; error?: string };
+        const body = (await response.json()) as { rows?: MarketRow[]; fetchedAt?: string; message?: string | null; error?: string; demo?: boolean };
         if (cancel) return;
         if (!response.ok) throw new Error(body.error || "Trending pools failed.");
         setRows(body.rows ?? []);
         setTrendingAt(body.fetchedAt ?? null);
         setTrendingMessage(body.message ?? null);
+        setTrendingDemo(Boolean(body.demo));
       })
       .catch((error: unknown) => {
         if (!cancel) setTrendingError(error instanceof Error ? error.message : "Trending pools failed.");
@@ -154,8 +156,12 @@ export function DiscoverView() {
       <Panel>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-sm font-medium">Trending Solana pools</h2>
-            <p className="text-xs text-muted">CoinGecko on-chain trending list, 24h. The liquidity band uses the liquidity figure in the row.</p>
+            <h2 className="text-sm font-medium">{trendingDemo ? "Recorded sample pools" : "Trending Solana pools"}</h2>
+            <p className="text-xs text-muted">
+              {trendingDemo
+                ? "Recorded sample list. The liquidity band uses the liquidity figure in the row."
+                : "CoinGecko on-chain trending list, 24h. The liquidity band uses the liquidity figure in the row."}
+            </p>
           </div>
           <Timestamp at={trendingAt} />
         </div>

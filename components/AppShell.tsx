@@ -20,17 +20,19 @@ function hrefFor(path: string, mint: string | null) {
   return `${path}?mint=${encodeURIComponent(mint)}`;
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, serverDemo }: { children: React.ReactNode; serverDemo: boolean }) {
   const pathname = usePathname();
   const { mint } = useToken();
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(serverDemo);
 
   useEffect(() => {
     void fetch("/api/meta")
       .then((response) => response.json())
-      .then((body: { demo?: boolean }) => setDemo(Boolean(body.demo)))
-      .catch(() => setDemo(false));
-  }, []);
+      .then((body: { demo?: boolean }) => {
+        if (typeof body.demo === "boolean") setDemo(body.demo);
+      })
+      .catch(() => setDemo(serverDemo));
+  }, [serverDemo]);
 
   return (
     <div className="min-h-screen bg-bg text-ink">

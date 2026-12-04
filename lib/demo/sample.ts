@@ -69,7 +69,7 @@ export function sampleToken(nowMs = Date.now()): TokenDetail {
     priceOnchainUsd: 1,
     priceCoinUsd: 1,
     referencePriceUsd: 1,
-    referenceSource: "coingecko_coin",
+    referenceSource: "recorded_sample",
     fdvOnchainUsd: 5_000_000,
     fdvCoinUsd: 5_200_000,
     marketCapUsd: 4_800_000,
