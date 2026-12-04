@@ -4,8 +4,11 @@ import { mapJupiterOrder, type NormalisedQuote } from "@/lib/quotes/build";
 
 const TTL_MS = 15_000;
 
-export function jupiterGapMs(): number {
-  return process.env.JUPITER_API_KEY?.trim() ? 120 : 2_100;
+const RETRY_DELAYS_MS = [700, 1_600];
+
+/** Gap between parallel rung requests in one ladder, so a burst stays polite without a key. */
+export function jupiterStaggerMs(): number {
+  return process.env.JUPITER_API_KEY?.trim() ? 0 : 150;
 }
 
 export async function jupiterOrder(
@@ -22,7 +25,7 @@ export async function jupiterOrder(
     slippageBps: String(slippageBps),
   });
   const url = `https://api.jup.ag/swap/v2/order?${params.toString()}`;
-  return cached(`jupiter:${url}`, TTL_MS, async () => {
+  return cached(`jupiter:${url}`, TTL_MS, () => withRetry(async () => {
     const headers: Record<string, string> = { accept: "application/json" };
     if (key) headers["x-api-key"] = key;
     const response = await fetch(url, { headers, cache: "no-store" });
@@ -42,7 +45,19 @@ export async function jupiterOrder(
     const mapped = mapJupiterOrder(payload);
     if (!mapped) throw new DataError("Jupiter returned a quote without amounts.", 502, "jupiter");
     return mapped;
-  });
+  }));
+}
+
+async function withRetry<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const limited = error instanceof DataError && error.status === 429;
+      if (!limited || attempt >= RETRY_DELAYS_MS.length) throw error;
+      await sleep(RETRY_DELAYS_MS[attempt] + Math.floor(Math.random() * 250));
+    }
+  }
 }
 
 export function sleep(ms: number): Promise<void> {

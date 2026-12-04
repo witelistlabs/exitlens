@@ -16,6 +16,7 @@ export async function POST(request: Request) {
       referencePriceUsd: Number(body.referencePriceUsd),
       slippageBps: Number(body.slippageBps),
       referenceKind,
+      multiples: Array.isArray(body.multiples) ? body.multiples.map(Number) : body.multiple != null ? [Number(body.multiple)] : undefined,
     });
     return Response.json(ladder);
   } catch (error) {
