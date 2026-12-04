@@ -1,25 +1,21 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { exitLiquidityLimit } from "@/lib/calc/exit-cap";
 import { pastTolerance } from "@/lib/calc/tolerance";
-import { formatPct, formatUsd, shortMint } from "@/lib/format";
+import { formatPct, formatPrecise, formatUsd, shortMint } from "@/lib/format";
+import { settledExitRungs, type RungState } from "@/lib/quotes/rungs";
 import { LadderChart } from "@/components/Charts";
-import { useQuotes, useToken } from "@/components/state";
+import { usePageToken, useQuotes } from "@/components/state";
 import { Eyebrow, Field, inputClass, Kind, Panel, Skeleton, Timestamp } from "@/components/ui";
 import type { QuoteRung } from "@/lib/types";
 
 export function ExitView() {
   const params = useSearchParams();
   const mint = params.get("mint");
-  const { detail, loading, error, load } = useToken();
-  const { sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, referenceOverride, setReferenceOverride, ladder, loading: quotesLoading, error: quoteError } = useQuotes();
-
-  useEffect(() => {
-    if (mint) void load(mint);
-  }, [mint, load]);
+  const { detail, loading, error } = usePageToken(mint);
+  const { sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, referenceOverride, setReferenceOverride, ladder, rungs, error: quoteError } = useQuotes();
 
   if (loading && !detail) return <Skeleton className="h-64" />;
   if (!detail) {
@@ -33,25 +29,18 @@ export function ExitView() {
   }
 
   const reference = referenceOverride ?? detail.referencePriceUsd;
-  const limit = ladder
-    ? exitLiquidityLimit(
-        ladder.rungs.map((rung) => ({
-          multiple: rung.multiple,
-          sizeUsd: rung.sizeUsd,
-          available: Boolean(rung.sell),
-          slippagePercent: rung.sell?.slippageVsReferencePercent ?? null,
-          adverseImpactPercent: rung.sell?.adverseImpactPercent ?? null,
-        })),
-        tolerancePercent,
-      )
-    : null;
+  const pendingCount = rungs.filter((rung) => rung.status === "pending").length;
+  const exitRungs = settledExitRungs(rungs, (rung) => pastTolerance(rung.slippagePercent, rung.adverseImpactPercent, tolerancePercent));
+  const limit = exitRungs ? exitLiquidityLimit(exitRungs, tolerancePercent) : null;
   const flag = limit?.firstPastMultiple
     ? `From ${limit.firstPastMultiple}x, the sell quote is past your ${formatPct(tolerancePercent)} slippage tolerance.`
     : limit?.stoppedForMissingQuote
       ? "A later sell quote is missing, so the exit limit stops at the last complete size inside tolerance."
       : limit?.limitUsd != null
         ? "Every quoted sell size is inside your slippage tolerance."
-        : "The exit limit is waiting on quotes.";
+        : quoteError
+          ? "The exit limit is unavailable because the sell quotes failed."
+          : "The exit limit is waiting on quotes.";
 
   return (
     <div className="space-y-4">
@@ -59,9 +48,9 @@ export function ExitView() {
         <div>
           <Eyebrow>Exit simulator</Eyebrow>
           <h1 className="mt-1 text-xl font-medium">{detail.symbol || "Token"} to USDC, and USDC to {detail.symbol || "token"}</h1>
-          <p className="mt-1 max-w-xl text-sm text-muted">Quotes are point-in-time estimates. A line on the chart only connects the four quoted sizes. It does not fill in a guarantee.</p>
+          <p className="mt-1 max-w-xl text-sm text-muted">Quotes are point-in-time estimates. Each size is quoted on its own and fills in as it arrives. A line on the chart only connects the quoted sizes. It does not fill in a guarantee.</p>
         </div>
-        <Timestamp at={ladder?.fetchedAt ?? detail.fetchedAt} prefix="Quote time" />
+        {ladder ? <Timestamp at={ladder.fetchedAt} prefix="Quote time" /> : <Skeleton className="h-4 w-40" />}
       </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <Panel>
@@ -100,19 +89,21 @@ export function ExitView() {
                 ? "Recorded sample reference price, separate from the quote."
                 : "CoinGecko reference price. This is market data, separate from the Jupiter quote."}
           </span>
-          <span className="num">About {reference && reference > 0 ? (sizeUsd / reference).toLocaleString("en-GB", { maximumFractionDigits: 4 }) : "unavailable"} tokens at that price.</span>
+          <span className="num">About {reference && reference > 0 ? formatPrecise(sizeUsd / reference) : "unavailable"} tokens at that price.</span>
         </div>
       </Panel>
       {quoteError ? <p className="text-sm text-danger">{quoteError}</p> : null}
-      {quotesLoading && !ladder ? <Skeleton className="h-40" /> : null}
-      {quotesLoading && ladder ? <p className="text-xs text-muted">Updating quotes. The figures below stay on the previous response until the new one arrives.</p> : null}
       <Panel>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-medium">Quoted output</h2>
           <Kind kind={ladder?.demo ? "sample" : "live_executable"} />
         </div>
         <p className="mb-3 text-sm">{flag}</p>
-        {limit ? <p className="num mb-3 text-sm text-muted">Exit liquidity limit {limit.limitUsd == null ? "Unavailable" : formatUsd(limit.limitUsd)}</p> : null}
+        {limit ? (
+          <p className="num mb-3 text-sm text-muted">Exit liquidity limit {limit.limitUsd == null ? "Unavailable" : formatUsd(limit.limitUsd)}</p>
+        ) : quoteError ? null : (
+          <Skeleton className="mb-3 h-4 w-56" />
+        )}
         {ladder?.assumption ? <p className="mb-3 text-xs text-muted">{ladder.assumption}</p> : null}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-sm">
@@ -131,12 +122,12 @@ export function ExitView() {
               </tr>
             </thead>
             <tbody>
-              {ladder?.rungs.map((rung) => <RungRow key={rung.multiple} rung={rung} tolerance={tolerancePercent} />)}
+              {rungs.map((state) => <RungRow key={state.multiple} state={state} tolerance={tolerancePercent} />)}
             </tbody>
           </table>
         </div>
         <div className="space-y-3 md:hidden">
-          {ladder?.rungs.map((rung) => <RungCard key={rung.multiple} rung={rung} tolerance={tolerancePercent} />)}
+          {rungs.map((state) => <RungCard key={state.multiple} state={state} tolerance={tolerancePercent} />)}
         </div>
       </Panel>
       <div className="grid gap-3 md:grid-cols-2">
@@ -145,20 +136,21 @@ export function ExitView() {
             <h2 className="text-sm font-medium">Sell proceeds</h2>
             <Kind kind={ladder?.demo ? "sample" : "live_executable"} />
           </div>
-          <LadderChart rungs={ladder?.rungs ?? []} field="proceeds" />
-          <p className="mt-2 text-xs text-muted">Four quoted sizes only.</p>
+          <LadderChart rungs={ladder?.rungs ?? []} field="proceeds" pending={pendingCount} sizes={rungs.map((rung) => rung.sizeUsd)} />
+          <p className="mt-2 text-xs text-muted">Quoted sizes only. The axis starts at zero.</p>
         </Panel>
         <Panel>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-medium">Adverse price impact</h2>
             <Kind kind={detail.demo || ladder?.demo ? "sample" : "estimated"} />
           </div>
-          <LadderChart rungs={ladder?.rungs ?? []} field="impact" />
+          <LadderChart rungs={ladder?.rungs ?? []} field="impact" pending={pendingCount} sizes={rungs.map((rung) => rung.sizeUsd)} />
           <p className="mt-2 text-xs text-muted">
             {detail.demo || ladder?.demo
               ? "Recorded sample impact. It is separate from pool liquidity and from quoted proceeds."
-              : "Impact is the Jupiter reading. It is separate from pool liquidity and from quoted proceeds."}
+              : "Impact is the Jupiter reading, plotted as quoted with the axis from zero. It is separate from pool liquidity and from quoted proceeds."}
           </p>
+          <p className="mt-1 text-xs text-muted">Quoted impact can be flat or noisy across sizes, because Jupiter may route each size through different pools. The values are shown as returned, not smoothed.</p>
         </Panel>
       </div>
       <Panel>
@@ -189,17 +181,43 @@ function labelFor(rung: QuoteRung, tolerance: number) {
   return pastTolerance(rung.sell.slippageVsReferencePercent, rung.sell.adverseImpactPercent, tolerance) ? "Past tolerance" : "Inside tolerance";
 }
 
-function RungRow({ rung, tolerance }: { rung: QuoteRung; tolerance: number }) {
+function tokens(value: number | null | undefined) {
+  return value == null ? "Unavailable" : formatPrecise(value);
+}
+
+function sizeLabel(state: RungState) {
+  return `${state.multiple}x · ${formatUsd(state.sizeUsd)}`;
+}
+
+function RungRow({ state, tolerance }: { state: RungState; tolerance: number }) {
+  if (state.status === "pending") {
+    return (
+      <tr className="border-t border-line" aria-busy="true">
+        <td className="num py-2">{sizeLabel(state)}</td>
+        <td colSpan={9} className="py-2"><Skeleton className="h-4 w-full" /></td>
+      </tr>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <tr className="border-t border-line">
+        <td className="num py-2">{sizeLabel(state)}</td>
+        <td colSpan={8} className="py-2 text-xs text-danger">{state.error}</td>
+        <td className="py-2">Unavailable</td>
+      </tr>
+    );
+  }
+  const rung = state.rung;
   const past = labelFor(rung, tolerance) === "Past tolerance";
   return (
     <tr className="border-t border-line">
-      <td className="num py-2">{rung.multiple}x · {formatUsd(rung.sizeUsd)}</td>
+      <td className="num py-2">{sizeLabel(state)}</td>
       <td className="num py-2">{formatUsd(rung.sell?.proceedsUsd ?? null)}{rung.sellError ? <span className="block text-xs text-danger">{rung.sellError}</span> : null}</td>
       <td className="num py-2">{formatUsd(rung.sell?.effectivePriceUsd ?? null)}</td>
       <td className="num py-2">{formatPct(rung.sell?.slippageVsReferencePercent ?? null)}</td>
       <td className="num py-2">{formatPct(rung.sell?.adverseImpactPercent ?? null)}</td>
       <td className="num py-2">{formatUsd(rung.sell?.estimatedFeeUsd ?? null)}</td>
-      <td className="num py-2">{rung.buy?.outputAmount == null ? "Unavailable" : rung.buy.outputAmount.toLocaleString("en-GB", { maximumFractionDigits: 4 })}</td>
+      <td className="num py-2">{tokens(rung.buy?.outputAmount)}{rung.buyError ? <span className="block text-xs text-danger">{rung.buyError}</span> : null}</td>
       <td className="num py-2">{formatUsd(rung.buy?.effectivePriceUsd ?? null)}</td>
       <td className="num py-2">{formatPct(rung.buy?.slippageVsReferencePercent ?? null)}</td>
       <td className={`py-2 ${past ? "text-danger" : ""}`}>{labelFor(rung, tolerance)}</td>
@@ -207,7 +225,16 @@ function RungRow({ rung, tolerance }: { rung: QuoteRung; tolerance: number }) {
   );
 }
 
-function RungCard({ rung, tolerance }: { rung: QuoteRung; tolerance: number }) {
+function RungCard({ state, tolerance }: { state: RungState; tolerance: number }) {
+  if (state.status !== "done") {
+    return (
+      <article className="border border-line p-3" aria-busy={state.status === "pending"}>
+        <h3 className="num text-sm">{sizeLabel(state)}</h3>
+        {state.status === "pending" ? <Skeleton className="mt-2 h-8" /> : <p className="mt-2 text-xs text-danger">{state.error}</p>}
+      </article>
+    );
+  }
+  const rung = state.rung;
   const past = labelFor(rung, tolerance) === "Past tolerance";
   return (
     <article className="border border-line p-3">
@@ -216,7 +243,7 @@ function RungCard({ rung, tolerance }: { rung: QuoteRung; tolerance: number }) {
         <span className={past ? "text-danger" : ""}>{labelFor(rung, tolerance)}</span>
       </div>
       <p className="num mt-2 text-xs text-muted">Sell proceeds {formatUsd(rung.sell?.proceedsUsd ?? null)} · price {formatUsd(rung.sell?.effectivePriceUsd ?? null)} · slippage {formatPct(rung.sell?.slippageVsReferencePercent ?? null)} · impact {formatPct(rung.sell?.adverseImpactPercent ?? null)} · fee {formatUsd(rung.sell?.estimatedFeeUsd ?? null)}</p>
-      <p className="num text-xs text-muted">Buy tokens {rung.buy?.outputAmount == null ? "Unavailable" : rung.buy.outputAmount.toLocaleString("en-GB", { maximumFractionDigits: 4 })} · price {formatUsd(rung.buy?.effectivePriceUsd ?? null)} · slippage {formatPct(rung.buy?.slippageVsReferencePercent ?? null)}</p>
+      <p className="num text-xs text-muted">Buy tokens {tokens(rung.buy?.outputAmount)} · price {formatUsd(rung.buy?.effectivePriceUsd ?? null)} · slippage {formatPct(rung.buy?.slippageVsReferencePercent ?? null)}</p>
       {rung.sellError ? <p className="text-xs text-danger">{rung.sellError}</p> : null}
       {rung.buyError ? <p className="text-xs text-danger">{rung.buyError}</p> : null}
     </article>

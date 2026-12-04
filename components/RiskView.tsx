@@ -1,35 +1,32 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { buildExecutionDimension } from "@/lib/calc/dimensions";
 import { highestCategory, OVERALL_RULE } from "@/lib/calc/categories";
 import { formatPct, formatUsd, shortMint } from "@/lib/format";
+import { maskOffensive } from "@/lib/moderation";
 import { CloseChart } from "@/components/Charts";
-import { useQuotes, useToken } from "@/components/state";
+import { ExitCapacity } from "@/components/ExitCapacity";
+import { usePageToken, useQuotes } from "@/components/state";
 import { CategoryText, Eyebrow, Kind, Panel, Skeleton, Timestamp } from "@/components/ui";
 
 export function RiskView() {
   const params = useSearchParams();
   const mint = params.get("mint");
-  const { detail, loading, error, load } = useToken();
-  const { ladder, tolerancePercent, sizeUsd } = useQuotes();
-
-  useEffect(() => {
-    if (mint) void load(mint);
-  }, [mint, load]);
+  const { detail, loading, error } = usePageToken(mint);
+  const { ladder, rungs, tolerancePercent, sizeUsd, error: quoteError } = useQuotes();
 
   if (loading && !detail) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3" aria-busy="true" aria-label="Loading token">
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-28" />
         <Skeleton className="h-40" />
       </div>
     );
   }
-  if (error) return <p className="text-sm text-danger">{error}</p>;
+  if (error && !detail) return <p className="text-sm text-danger">{error}</p>;
   if (!detail) {
     return (
       <Panel>
@@ -40,7 +37,8 @@ export function RiskView() {
     );
   }
 
-  const rung = ladder?.mint === detail.mint ? ladder.rungs.find((item) => item.multiple === 1) : undefined;
+  const rung = ladder?.rungs.find((item) => item.multiple === 1);
+  const firstRungPending = rungs.find((item) => item.multiple === 1)?.status === "pending" && !quoteError;
   const execution = buildExecutionDimension({
     tolerancePercent,
     slippagePercent: rung?.sell?.slippageVsReferencePercent ?? null,
@@ -58,11 +56,20 @@ export function RiskView() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Eyebrow>Risk</Eyebrow>
-          <h1 className="mt-1 text-xl font-medium">{detail.symbol || "Token"} · {detail.name || "Name unavailable"}</h1>
+          <h1 className="mt-1 text-xl font-medium">{detail.symbol || "Token"} · {maskOffensive(detail.name) || "Name unavailable"}</h1>
           <p className="num text-xs text-muted">{detail.mint}</p>
         </div>
         <Timestamp at={detail.fetchedAt} prefix="Fetched" />
       </header>
+      <ExitCapacity
+        mint={detail.mint}
+        rungs={rungs}
+        sizeUsd={sizeUsd}
+        tolerancePercent={tolerancePercent}
+        quotedAt={ladder?.fetchedAt ?? null}
+        sample={Boolean(ladder?.demo || detail.demo)}
+        error={quoteError}
+      />
       {detail.warnings.map((warning) => (
         <p key={warning} className="text-sm text-muted">{warning}</p>
       ))}
@@ -98,14 +105,17 @@ export function RiskView() {
       <Panel>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <Eyebrow>Overall label</Eyebrow>
-            <p className="mt-2 text-lg"><CategoryText category={overall} /></p>
+            <Eyebrow>Overall label, the worst of the six dimensions</Eyebrow>
+            <div className="mt-1 text-sm">{firstRungPending ? <Skeleton className="h-4 w-24" /> : <CategoryText category={overall} />}</div>
           </div>
           <Kind kind={execution.dataKind === "sample" || detail.demo ? "sample" : "observed"} />
         </div>
-        <ul className="mt-3 space-y-1 text-sm text-muted">
-          {OVERALL_RULE.map((line) => <li key={line}>{line}</li>)}
-        </ul>
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-muted">How the overall label is set</summary>
+          <ul className="mt-2 space-y-1 text-sm text-muted">
+            {OVERALL_RULE.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        </details>
       </Panel>
       <Panel>
         <div className="mb-2 flex items-center justify-between gap-3">
@@ -134,7 +144,16 @@ export function RiskView() {
         </div>
       </Panel>
       <div className="grid gap-3">
-        {dimensions.map((dimension) => (
+        {dimensions.map((dimension) => dimension.id === "execution" && firstRungPending ? (
+          <Panel key={dimension.id}>
+            <h2 className="text-sm font-medium">{dimension.title}</h2>
+            <div className="mt-2 space-y-2" aria-busy="true" aria-label="Loading the 1x sell quote">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-3/4" />
+              <p className="text-xs text-muted">Fetching the 1x sell quote. It is shared with the Exit Simulator and the Position Planner.</p>
+            </div>
+          </Panel>
+        ) : (
           <Panel key={dimension.id}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
