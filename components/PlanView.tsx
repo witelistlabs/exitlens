@@ -1,21 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { highestCategory } from "@/lib/calc/categories";
 import { exitLiquidityLimit } from "@/lib/calc/exit-cap";
+import { pastTolerance } from "@/lib/calc/tolerance";
+import { settledExitRungs } from "@/lib/quotes/rungs";
 import { buildExecutionDimension } from "@/lib/calc/dimensions";
 import { sizePosition } from "@/lib/calc/sizing";
-import { formatPct, formatUsd } from "@/lib/format";
+import { formatPct, formatPrecise, formatUsd } from "@/lib/format";
 import type { JournalEntry } from "@/lib/journal";
-import { useQuotes, useToken } from "@/components/state";
-import { Eyebrow, Field, inputClass, Kind, Panel, Timestamp } from "@/components/ui";
+import { usePageToken, useQuotes, useToken } from "@/components/state";
+import { Eyebrow, Field, inputClass, Kind, Panel, Skeleton, Timestamp } from "@/components/ui";
 
 const JOURNAL_KEY = "exitlens.journal.v1";
 const PLAN_KEY = "exitlens.plan.v1";
 
 type PlanDraft = {
+  /** The token the entry, stop and cost fields were typed for. */
+  mint?: string | null;
   equityUsd: string;
   riskPercent: string;
   entryPriceUsd: string;
@@ -62,37 +66,32 @@ export function PlanView() {
   const router = useRouter();
   const params = useSearchParams();
   const mint = params.get("mint");
-  const { detail, load } = useToken();
-  const { sizeUsd, tolerancePercent, ladder } = useQuotes();
-  const [draft, setDraft] = usePlanDraft();
+  const { mint: selectedMint } = useToken();
+  const { detail, loading: tokenLoading } = usePageToken(mint);
+  const { sizeUsd, tolerancePercent, ladder, rungs, error: quoteError } = useQuotes();
+  const [storedDraft, setDraft] = usePlanDraft();
   const [savedNote, setSavedNote] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!mint) return;
-    const timer = window.setTimeout(() => {
-      void load(mint);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [mint, load]);
+  const activeMint = detail?.mint ?? mint ?? selectedMint ?? null;
+  // Entry, stop and cost belong to one token. Switching token starts them again from its own data.
+  const draft = useMemo<PlanDraft>(
+    () =>
+      storedDraft.mint && activeMint && storedDraft.mint !== activeMint
+        ? { ...storedDraft, mint: activeMint, entryPriceUsd: "", stopPriceUsd: "", executionCostPercent: "" }
+        : storedDraft,
+    [storedDraft, activeMint],
+  );
 
   const impact = ladder?.rungs.find((rung) => rung.multiple === 1)?.sell?.adverseImpactPercent ?? null;
   const entryValue = draft.entryPriceUsd || (detail?.referencePriceUsd != null ? String(detail.referencePriceUsd) : "");
   const costValue =
-    draft.executionCostPercent || (impact == null ? "" : String(Math.round(impact * 100) / 100));
+    draft.executionCostPercent || (impact == null ? "" : String(Number(impact.toPrecision(3))));
 
-  const exitLimit = useMemo(() => {
-    if (!ladder) return null;
-    return exitLiquidityLimit(
-      ladder.rungs.map((rung) => ({
-        multiple: rung.multiple,
-        sizeUsd: rung.sizeUsd,
-        available: Boolean(rung.sell),
-        slippagePercent: rung.sell?.slippageVsReferencePercent ?? null,
-        adverseImpactPercent: rung.sell?.adverseImpactPercent ?? null,
-      })),
-      tolerancePercent,
-    ).limitUsd;
-  }, [ladder, tolerancePercent]);
+  const exitRungs = useMemo(
+    () => settledExitRungs(rungs, (rung) => pastTolerance(rung.slippagePercent, rung.adverseImpactPercent, tolerancePercent)),
+    [rungs, tolerancePercent],
+  );
+  const exitLimitPending = Boolean(detail) && rungs.length > 0 && exitRungs == null && !quoteError;
+  const exitLimit = useMemo(() => (exitRungs ? exitLiquidityLimit(exitRungs, tolerancePercent).limitUsd : null), [exitRungs, tolerancePercent]);
 
   const result = sizePosition({
     equityUsd: Number(draft.equityUsd),
@@ -102,10 +101,11 @@ export function PlanView() {
     slippageTolerancePercent: tolerancePercent,
     executionCostPercent: Number(costValue),
     exitLimitUsd: exitLimit,
+    exitLimitPending,
   });
 
   function update(key: keyof PlanDraft, value: string) {
-    setDraft({ ...draft, [key]: value });
+    setDraft({ ...draft, mint: activeMint, [key]: value });
     setSavedNote(null);
   }
 
@@ -164,7 +164,8 @@ export function PlanView() {
         <h1 className="mt-1 text-xl font-medium">Maximum defensible position size</h1>
         <p className="mt-1 max-w-xl text-sm text-muted">Long spot check. Slippage tolerance is shared with the exit simulator. The execution cost assumption is yours. When a 1x sell quote is loaded, that field starts from its adverse price impact.</p>
       </header>
-      {!detail ? <p className="text-sm text-muted">Choose a token on Discover so the exit limit can be applied. <Link className="text-accent" href="/">Discover</Link></p> : null}
+      {tokenLoading && !detail ? <Skeleton className="h-6 w-64" /> : null}
+      {!detail && !tokenLoading ? <p className="text-sm text-muted">Choose a token on Discover so the exit limit can be applied. <Link className="text-accent" href="/">Discover</Link></p> : null}
       <Panel>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Account equity, USD"><input className={inputClass} inputMode="decimal" value={draft.equityUsd} onChange={(event) => update("equityUsd", event.target.value)} /></Field>
@@ -181,21 +182,21 @@ export function PlanView() {
           <div>
             <Eyebrow>Maximum defensible position size</Eyebrow>
             <p className="num mt-2 text-[28px] font-medium text-accent">{result.ok ? formatUsd(result.finalNotionalUsd) : "Unavailable"}</p>
-            <p className="num text-sm text-muted">{result.ok ? `${result.finalTokens.toLocaleString("en-GB", { maximumFractionDigits: 4 })} tokens at the entry` : result.reason}</p>
+            <p className="num text-sm text-muted">{result.ok ? `${formatPrecise(result.finalTokens)} tokens at the entry${exitLimitPending ? ". Provisional until the exit quotes arrive." : ""}` : result.reason}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
             <Kind kind="simulated" />
-            <Timestamp at={ladder?.fetchedAt} prefix="Exit quotes" />
+            {ladder ? <Timestamp at={ladder.fetchedAt} prefix="Exit quotes" /> : exitLimitPending ? <Skeleton className="h-4 w-36" /> : null}
           </div>
         </div>
         {result.ok ? (
           <dl className="mt-4 grid gap-2 sm:grid-cols-2">
             <Stat label="Risk budget" value={formatUsd(result.riskBudgetUsd)} />
             <Stat label="Size from stop distance" value={formatUsd(result.maxNotionalUsd)} />
-            <Stat label="Max units" value={result.maxTokens.toLocaleString("en-GB", { maximumFractionDigits: 4 })} />
+            <Stat label="Max units" value={formatPrecise(result.maxTokens)} />
             <Stat label="Max loss, including costs" value={formatUsd(result.maxLossUsd)} />
             <Stat label="Estimated exit cost at the risk-budget size" value={formatUsd(result.estimatedExitCostUsd)} />
-            <Stat label="Liquidity-constrained size" value={result.exitLimitUsd == null ? "Unavailable" : formatUsd(result.exitLimitUsd)} />
+            <Stat label="Liquidity-constrained size" value={result.exitLimitUsd == null ? (exitLimitPending ? null : "Unavailable") : formatUsd(result.exitLimitUsd)} />
           </dl>
         ) : null}
         <h2 className="mt-4 text-sm font-medium">Working</h2>
@@ -211,11 +212,11 @@ export function PlanView() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="border border-line px-2 py-1.5">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="num text-sm">{value}</dd>
+      <dd className="num text-sm">{value ?? <Skeleton className="mt-1 h-4 w-24" />}</dd>
     </div>
   );
 }

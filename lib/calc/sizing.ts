@@ -1,4 +1,4 @@
-import { formatNumber } from "@/lib/format";
+import { formatPrecise } from "@/lib/format";
 
 export type SizingInput = {
   equityUsd: number;
@@ -8,6 +8,8 @@ export type SizingInput = {
   slippageTolerancePercent: number;
   executionCostPercent: number;
   exitLimitUsd: number | null;
+  /** True while the quote ladder that sets the exit limit is still loading. */
+  exitLimitPending?: boolean;
 };
 
 export type SizingSuccess = {
@@ -32,8 +34,9 @@ export type SizingSuccess = {
 
 export type SizingResult = SizingSuccess | { ok: false; reason: string };
 
+/** Enough precision that every step can be redone by hand, even at Bonk-scale prices. */
 function fmt(value: number): string {
-  return formatNumber(value, Math.abs(value) >= 100 ? 2 : Math.abs(value) >= 1 ? 4 : 6);
+  return formatPrecise(value);
 }
 
 export function sizePosition(input: SizingInput): SizingResult {
@@ -45,6 +48,7 @@ export function sizePosition(input: SizingInput): SizingResult {
     slippageTolerancePercent,
     executionCostPercent,
     exitLimitUsd,
+    exitLimitPending = false,
   } = input;
 
   if (!(equityUsd > 0)) return { ok: false, reason: "Account equity has to be above zero." };
@@ -97,14 +101,18 @@ export function sizePosition(input: SizingInput): SizingResult {
     `Risk budget = equity times risk percent = ${fmt(equityUsd)} USD times ${fmt(riskPercent)}% = ${fmt(riskBudgetUsd)} USD.`,
     `Stop distance = entry minus stop = ${fmt(entryPriceUsd)} minus ${fmt(stopPriceUsd)} = ${fmt(stopDistanceUsd)} USD (${fmt(stopDistancePercent)}% of entry).`,
     `Exit cost rate = slippage tolerance plus execution cost assumption = ${fmt(slippageTolerancePercent)}% plus ${fmt(executionCostPercent)}% = ${fmt(friction * 100)}% of the stop price.`,
-    `Loss per token = entry minus stop times (1 minus the exit cost rate) = ${fmt(entryPriceUsd)} minus ${fmt(netStop)} = ${fmt(lossPerTokenUsd)} USD.`,
+    `Loss per token = entry minus stop times (1 minus the exit cost rate) = ${fmt(entryPriceUsd)} minus ${fmt(stopPriceUsd)} times ${fmt(1 - friction)} = ${fmt(entryPriceUsd)} minus ${fmt(netStop)} = ${fmt(lossPerTokenUsd)} USD.`,
     `That loss splits into a price gap of ${fmt(priceLossPerTokenUsd)} USD and an exit cost of ${fmt(exitCostPerTokenUsd)} USD per token.`,
     `Size from the risk budget = risk budget divided by loss per token = ${fmt(riskBudgetUsd)} divided by ${fmt(lossPerTokenUsd)} = ${fmt(maxTokens)} tokens, ${fmt(maxNotionalUsd)} USD at the entry.`,
     `Max loss at that size, including the exit cost, = ${fmt(maxLossUsd)} USD. Estimated exit cost for that size = ${fmt(estimatedExitCostUsd)} USD.`,
   ];
 
   if (exitLimitUsd == null) {
-    working.push("Exit liquidity limit is unavailable, so the maximum defensible size stays at the risk-budget size.");
+    working.push(
+      exitLimitPending
+        ? "Exit liquidity limit is still loading from the quote ladder, so this size is provisional until the quotes arrive."
+        : "Exit liquidity limit is unavailable, so the maximum defensible size stays at the risk-budget size.",
+    );
     working.push(`Maximum defensible position size = ${fmt(finalNotionalUsd)} USD (${fmt(finalTokens)} tokens).`);
   } else if (capped) {
     working.push(`Exit liquidity limit from the quote ladder = ${fmt(exitLimitUsd)} USD.`);

@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact } from "@/lib/format";
+
+describe("number formatting", () => {
+  it("keeps Bonk-scale prices exact instead of rounding them to 0.000002", () => {
+    expect(formatPrecise(0.00000192)).toBe("0.00000192");
+    expect(formatPrecise(0.0000016)).toBe("0.0000016");
+    expect(formatPrecise(0.00000192 - 0.0000016)).toBe("0.00000032");
+    expect(formatPrecise(3.44e-7)).toBe("0.000000344");
+  });
+
+  it("never prints a non-zero value as 0", () => {
+    for (const value of [1e-7, 3.2e-7, 5e-9, 1.234e-12, -4e-10, 0.004, 0.0000049]) {
+      const text = formatPrecise(value);
+      expect(text).not.toMatch(/^-?0(\.0*)?$/);
+      expect(formatNumber(value)).not.toMatch(/^-?0(\.0*)?$/);
+      expect(formatUsd(value)).not.toMatch(/\$0(\.0*)?$/);
+    }
+    expect(formatPct(0.0004)).toBe("0.0004%");
+  });
+
+  it("uses scientific notation below 1e-8", () => {
+    expect(formatPrecise(3.2e-9)).toBe("3.2 × 10⁻⁹");
+    expect(formatPrecise(-1.5e-12)).toBe("-1.5 × 10⁻¹²");
+    expect(formatScientific(1.23456789e-10, 4)).toBe("1.235 × 10⁻¹⁰");
+  });
+
+  it("keeps ordinary values readable", () => {
+    expect(formatPrecise(0)).toBe("0");
+    expect(formatPrecise(10_000)).toBe("10,000");
+    expect(formatPrecise(558.1395348837209)).toBe("558.14");
+    expect(formatPrecise(16.666666666666664)).toBe("16.6667");
+    expect(formatPrecise(0.985)).toBe("0.985");
+    expect(formatPrecise(290_697_674.4186047)).toBe("290,697,674.42");
+    expect(formatPrecise(null)).toBe("Unavailable");
+  });
+
+  it("formats dollars for tiny prices and headlines", () => {
+    expect(formatUsd(0.00000192)).toBe("US$0.00000192");
+    expect(formatUsd(1.89e-9)).toBe("US$1.89 × 10⁻⁹");
+    expect(formatUsd(558.1395)).toBe("US$558.14");
+    expect(formatUsd(0)).toBe("US$0.00");
+    expect(formatUsdCompact(10_000)).toBe("US$10,000");
+    expect(formatUsdCompact(2_500.5)).toBe("US$2,500.50");
+  });
+});
