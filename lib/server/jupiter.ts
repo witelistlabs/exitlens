@@ -4,11 +4,16 @@ import { mapJupiterOrder, type NormalisedQuote } from "@/lib/quotes/build";
 
 const TTL_MS = 15_000;
 
-const RETRY_DELAYS_MS = [700, 1_600];
+/** Three retries on a 429, so four tries in all, with growing waits plus jitter. */
+const RETRY_DELAYS_MS = [800, 1_800, 3_500];
 
-/** Gap between parallel rung requests in one ladder, so a burst stays polite without a key. */
+/**
+ * Delay per ladder step without a key. Each size is its own browser request, so the delay is
+ * set by the size's position in the ladder (1x waits 0, 2x one step, 5x two, 10x three) and
+ * holds whether the sizes arrive as one request or four. The buy side waits half a step more.
+ */
 export function jupiterStaggerMs(): number {
-  return process.env.JUPITER_API_KEY?.trim() ? 0 : 150;
+  return process.env.JUPITER_API_KEY?.trim() ? 0 : 250;
 }
 
 export async function jupiterOrder(

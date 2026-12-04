@@ -55,7 +55,7 @@ function pickMultiples(multiples: number[] | undefined): number[] {
   return picked;
 }
 
-async function loadRung(request: QuoteRequest, multiple: number, fetchedAt: string, staggerMs: number): Promise<QuoteRung> {
+async function loadRung(request: QuoteRequest, multiple: number, fetchedAt: string, stepMs: number): Promise<QuoteRung> {
   const sizeUsd = request.sizeUsd * multiple;
   const tokens = tokensForUsd(sizeUsd, request.referencePriceUsd);
   if (tokens == null) {
@@ -79,14 +79,18 @@ async function loadRung(request: QuoteRequest, multiple: number, fetchedAt: stri
       buyError: "Size is too small for the token decimals.",
     };
   }
-  if (staggerMs > 0) await sleep(staggerMs);
-  // Sell and buy run at the same time. The sell side drives every exit figure.
+  const step = Math.max(0, (QUOTE_MULTIPLES as readonly number[]).indexOf(multiple));
+  const sellDelay = step * stepMs;
+  // The sell side drives every exit figure, so it goes first. The buy side follows half a step later.
   const [sell, buy] = await Promise.all([
     oneSide(async () => {
+      if (sellDelay > 0) await sleep(sellDelay);
       const quote = await jupiterOrder(request.mint, USDC_MINT, sellRaw, request.slippageBps);
       return buildSellSide(quote, request.decimals, request.referencePriceUsd, fetchedAt, false);
     }),
     oneSide(async () => {
+      const buyDelay = sellDelay + stepMs / 2;
+      if (buyDelay > 0) await sleep(buyDelay);
       const quote = await jupiterOrder(USDC_MINT, request.mint, buyRaw, request.slippageBps);
       return buildBuySide(quote, request.decimals, request.referencePriceUsd, fetchedAt, false);
     }),
@@ -98,8 +102,9 @@ export const QUOTE_ASSUMPTION =
   "Buy quotes treat 1 USDC as 1 USD. That is an assumption, not a separate CoinGecko USDC price. Quotes omit the taker, so Jupiter returns no transaction.";
 
 /**
- * Quotes the requested size multiples (all four by default). Rungs run in parallel, with a
- * short stagger so a burst does not trip the Jupiter rate limit; 429s are retried in jupiterOrder.
+ * Quotes the requested size multiples (all four by default). Rungs run in parallel, each
+ * delayed by its ladder position so a burst does not trip the Jupiter rate limit. 429s are
+ * retried in jupiterOrder.
  */
 export async function loadQuotes(input: QuoteRequest & { multiples?: number[] }): Promise<QuoteLadder> {
   const request = validate(input);
@@ -112,8 +117,8 @@ export async function loadQuotes(input: QuoteRequest & { multiples?: number[] })
     return { ...ladder, rungs: ladder.rungs.filter((rung) => multiples.includes(rung.multiple)) };
   }
   const fetchedAt = new Date().toISOString();
-  const stagger = jupiterStaggerMs();
-  const rungs = await Promise.all(multiples.map((multiple, index) => loadRung(request, multiple, fetchedAt, index * stagger)));
+  const step = jupiterStaggerMs();
+  const rungs = await Promise.all(multiples.map((multiple) => loadRung(request, multiple, fetchedAt, step)));
   return {
     demo: false,
     fetchedAt,
