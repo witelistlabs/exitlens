@@ -1,21 +1,81 @@
+const SUPERSCRIPT: Record<string, string> = {
+  "-": "\u207B",
+  "0": "\u2070",
+  "1": "\u00B9",
+  "2": "\u00B2",
+  "3": "\u00B3",
+  "4": "\u2074",
+  "5": "\u2075",
+  "6": "\u2076",
+  "7": "\u2077",
+  "8": "\u2078",
+  "9": "\u2079",
+};
+
+/** Below this size, plain decimals get hard to read, so numbers switch to scientific notation. */
+export const SCIENTIFIC_BELOW = 1e-8;
+
+function superscript(exponent: number): string {
+  return String(exponent)
+    .split("")
+    .map((char) => SUPERSCRIPT[char] ?? char)
+    .join("");
+}
+
+/** Scientific notation such as 3.2 × 10⁻⁹, trimmed to the given significant figures. */
+export function formatScientific(value: number, significant = 4): string {
+  if (!Number.isFinite(value)) return "Unavailable";
+  if (value === 0) return "0";
+  const [mantissa, exponent] = value.toExponential(Math.max(0, significant - 1)).split("e");
+  const trimmed = mantissa.includes(".") ? mantissa.replace(/0+$/, "").replace(/\.$/, "") : mantissa;
+  return `${trimmed} \u00D7 10${superscript(Number(exponent))}`;
+}
+
+function grouped(value: number, options: Intl.NumberFormatOptions): string {
+  return new Intl.NumberFormat("en-GB", options).format(value);
+}
+
+/**
+ * A number with enough precision to redo the arithmetic by hand.
+ * Values of 1 or more keep up to `digits` decimals (2 from 100 up, otherwise 4).
+ * Values below 1 keep `significant` significant figures, so 0.00000192 stays 0.00000192.
+ * Values below 1e-8 use scientific notation. A non-zero value never prints as 0.
+ */
+export function formatPrecise(value: number | null | undefined, significant = 6): string {
+  if (value == null || !Number.isFinite(value)) return "Unavailable";
+  if (value === 0) return "0";
+  const abs = Math.abs(value);
+  if (abs >= 100) return grouped(value, { maximumFractionDigits: 2 });
+  if (abs >= 1) return grouped(value, { maximumFractionDigits: 4 });
+  if (abs < SCIENTIFIC_BELOW) return formatScientific(value, significant);
+  return grouped(value, { maximumSignificantDigits: significant, maximumFractionDigits: 20 });
+}
+
 export function formatNumber(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
-  return new Intl.NumberFormat("en-GB", {
-    maximumFractionDigits: digits,
-    minimumFractionDigits: 0,
-  }).format(value);
+  const text = grouped(value, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  // A non-zero value that rounds to zero at this precision falls back to significant figures.
+  if (value !== 0 && /^-?0$/.test(text)) return formatPrecise(value, Math.max(2, digits));
+  return text;
 }
 
 export function formatUsd(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
   const abs = Math.abs(value);
-  const digits = abs >= 1000 ? 2 : abs >= 1 ? 2 : abs >= 0.01 ? 4 : 8;
-  return new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: Math.min(2, digits),
-    maximumFractionDigits: digits,
-  }).format(value);
+  if (value !== 0 && abs < 0.01) {
+    const sign = value < 0 ? "-" : "";
+    return `${sign}US$${formatPrecise(abs, 4)}`;
+  }
+  return grouped(value, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: abs >= 1 ? 2 : 4 });
+}
+
+/** Whole-dollar amounts for headlines: US$10,000 rather than US$10,000.00. */
+export function formatUsdCompact(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "Unavailable";
+  if (Math.abs(value) >= 1 && Number.isInteger(value)) {
+    return grouped(value, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  }
+  return formatUsd(value);
 }
 
 export function formatPct(value: number | null | undefined, digits = 2): string {
@@ -35,6 +95,18 @@ export function formatWhen(iso: string | null | undefined): string {
   return `${new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "UTC",
+  }).format(date)} UTC`;
+}
+
+/** Time of day with seconds, for quotes that go stale quickly. */
+export function formatQuoteTime(iso: string | null | undefined): string {
+  if (!iso) return "Time unavailable";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Time unavailable";
+  return `${new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "medium",
     timeZone: "UTC",
   }).format(date)} UTC`;
 }
