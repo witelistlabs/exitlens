@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Category } from "@/lib/calc/categories";
 import { formatUsd, formatWhen, shortMint } from "@/lib/format";
+import { maskOffensive } from "@/lib/moderation";
 import { CategoryText, Eyebrow, Field, inputClass, Panel, Skeleton, Timestamp } from "@/components/ui";
 import { RECENT_KEY, useToken, type RecentToken } from "@/components/state";
 import type { MarketRow } from "@/lib/types";
@@ -191,8 +192,8 @@ export function DiscoverView() {
                     <tr key={row.id} className="border-t border-line">
                       <td className="py-2">
                         <button className="text-left" onClick={() => openMint(row.mint)}>
-                          <span className="block">{row.symbol || "Unknown"} · {row.name || shortMint(row.mint)}</span>
-                          <span className="text-xs text-muted">{row.dex || "DEX unavailable"}{row.poolName ? ` · ${row.poolName}` : ""}</span>
+                          <span className="block">{row.symbol || "Unknown"} · {maskOffensive(row.name) || shortMint(row.mint)}</span>
+                          <span className="text-xs text-muted">{row.dex || "DEX unavailable"}{row.poolName ? ` · ${maskOffensive(row.poolName)}` : ""}</span>
                         </button>
                       </td>
                       <td className="num py-2">{formatUsd(row.priceUsd)}</td>
@@ -255,7 +256,7 @@ function RowList({ rows, onOpen }: { rows: MarketRow[]; onOpen: (mint: string) =
       {rows.map((row) => (
         <button key={row.id} className="flex w-full items-center justify-between gap-3 border border-line px-3 py-2 text-left" onClick={() => onOpen(row.mint)}>
           <span>
-            <span className="block text-sm">{row.symbol || "Unknown"} · {row.name || shortMint(row.mint)}</span>
+            <span className="block text-sm">{row.symbol || "Unknown"} · {maskOffensive(row.name) || shortMint(row.mint)}</span>
             <span className="num text-xs text-muted">{formatUsd(row.priceUsd)} · Liquidity {formatUsd(row.liquidityUsd)} · 24h {formatUsd(row.volume24hUsd)}</span>
           </span>
           <CategoryText category={row.liquidityBand} />
