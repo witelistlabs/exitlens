@@ -41,6 +41,26 @@ describe("token name and symbol masking", () => {
     }
   });
 
+  it("masks the y to ies plural as a whole word", () => {
+    const yWords = WHOLE.filter((word) => word.endsWith("y"));
+    expect(yWords.length).toBeGreaterThan(0);
+    for (const word of yWords) {
+      const plural = `${word.slice(0, -1)}ies`;
+      expect(maskOffensive(plural)).toBe(masked(plural));
+      expect(maskOffensive(cap(plural))).toBe(cap(masked(plural)));
+      expect(maskOffensive(`${cap(plural)} Club`)).toBe(`${cap(masked(plural))} Club`);
+      expect(maskOffensive(`${word}s`)).toBe(`${masked(word)}s`);
+      // Still whole-word only: the plural inside a longer word is left alone.
+      expect(maskOffensive(`x${plural}x`)).toBe(`x${plural}x`);
+    }
+  });
+
+  it("checks the two plural spellings named in review", () => {
+    const stem = WHOLE[3].slice(0, -1);
+    expect(maskOffensive(`${stem}ies`)).toBe(masked(`${stem}ies`));
+    expect(maskOffensive(`${cap(stem)}ies`)).toBe(cap(masked(`${stem}ies`)));
+  });
+
   it("works on symbols as well as names", () => {
     expect(maskOffensive(EMBEDDED[1].toUpperCase())).toBe(masked(EMBEDDED[1].toUpperCase()));
     expect(maskOffensive(`$${WHOLE[2].toUpperCase()}`)).toBe(`$${masked(WHOLE[2].toUpperCase())}`);

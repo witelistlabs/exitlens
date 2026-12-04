@@ -9,7 +9,8 @@ const ENCODED_EMBEDDED = "bmlnZ2VyLG5pZ2dhLGZhZ2dvdCx3ZXRiYWNr";
 
 /**
  * Short or ambiguous entries that sit inside ordinary words (Kikeriki, Chinkapin, Retardant).
- * They only match as a whole word, a plural, or a camel-case part such as the first word of FooCoin.
+ * They only match as a whole word (plain, plus s, es or ed, or y to ies), or a camel-case part
+ * such as the first word of FooCoin.
  */
 const ENCODED_WHOLE_WORD = "a2lrZSxjaGluayxyZXRhcmQsdHJhbm55";
 
@@ -17,6 +18,16 @@ const ENCODED_WHOLE_WORD = "a2lrZSxjaGluayxyZXRhcmQsdHJhbm55";
 const ALLOWLIST = ["snigger"];
 
 const WORD_SUFFIXES = ["", "s", "es", "ed"];
+
+/** Whole-word forms of an entry: the word, its simple suffixes, and the y to ies plural. */
+function wholeWordForms(word: string): { form: string; maskLength: number }[] {
+  const forms = WORD_SUFFIXES.map((tail) => ({ form: `${word}${tail}`, maskLength: word.length }));
+  if (word.endsWith("y")) {
+    const plural = `${word.slice(0, -1)}ies`;
+    forms.push({ form: plural, maskLength: plural.length });
+  }
+  return forms;
+}
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "@": "a", "$": "s", "!": "i" };
 
@@ -91,12 +102,11 @@ export function maskOffensive(text: string | null | undefined): string | null {
     }
   }
   for (const word of whole) {
-    for (const at of occurrences(haystack, word)) {
-      if (!startsWord(text, at)) continue;
-      const end = at + word.length;
-      const suffix = WORD_SUFFIXES.find((tail) => haystack.startsWith(tail, end) && endsWord(text, end + tail.length));
-      if (suffix == null) continue;
-      for (let i = at; i < end; i += 1) flags[i] = true;
+    for (const { form, maskLength } of wholeWordForms(word)) {
+      for (const at of occurrences(haystack, form)) {
+        if (!startsWord(text, at) || !endsWord(text, at + form.length)) continue;
+        for (let i = at; i < at + maskLength; i += 1) flags[i] = true;
+      }
     }
   }
 
