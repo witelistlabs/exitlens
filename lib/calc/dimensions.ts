@@ -292,7 +292,7 @@ export function buildExecutionDimension(input: {
       : "No 1x sell quote is loaded.",
     explanation: input.quoteAvailable
       ? `The worse of those two readings is ${categoryWord(category)} against a ${formatPct(input.tolerancePercent)} slippage tolerance.`
-      : "Run the exit simulator to fill this dimension from a sell quote.",
+      : "The 1x sell quote did not return, so this dimension is unavailable.",
     raw: [
       { label: "Position size", value: formatUsd(input.sizeUsd) },
       { label: "Slippage versus reference", value: formatPct(input.slippagePercent) },
