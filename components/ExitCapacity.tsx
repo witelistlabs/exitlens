@@ -75,12 +75,12 @@ export function ExitCapacity({
       `That is the largest size quoted, ${multiple} times your ${formatUsdCompact(sizeUsd)} position size, and it is inside your ${tolerance} tolerance with ${formatPct(verdict.inside.adverseImpactPercent)} price impact. Larger sizes were not quoted.`,
     );
   } else if (verdict.kind === "limited") {
-    headline = `You cannot exit ${formatUsdCompact(verdict.outside.sizeUsd)} inside ${tolerance} slippage.`;
+    headline = `You cannot exit ${formatUsdCompact(verdict.outside.sizeUsd)} inside your ${tolerance} tolerance.`;
     tone = "text-warn";
     details.push(`The largest quoted size inside tolerance is ${formatUsdCompact(verdict.inside.sizeUsd)}, at ${slippagePhrase(verdict.inside)}.`);
     details.push(`At ${formatUsdCompact(verdict.outside.sizeUsd)} the quote shows ${readings(verdict.outside)}.`);
   } else if (verdict.kind === "none_inside") {
-    headline = `You cannot exit ${formatUsdCompact(verdict.outside.sizeUsd)} inside ${tolerance} slippage.`;
+    headline = `You cannot exit ${formatUsdCompact(verdict.outside.sizeUsd)} inside your ${tolerance} tolerance.`;
     tone = "text-danger";
     details.push(`No quoted size is inside tolerance. ${formatUsdCompact(verdict.outside.sizeUsd)} is the smallest size quoted, and it shows ${readings(verdict.outside)}.`);
   } else if (verdict.inside) {

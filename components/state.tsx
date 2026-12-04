@@ -213,35 +213,43 @@ export function MarketState({ children }: { children: React.ReactNode }) {
   }, [referenceReady, current, reference, sizeUsd, tolerancePercent, referenceOverride]);
   const currentKey = quoteParams ? quoteKey(quoteParams) : null;
 
+  const quoteParamsRef = useRef<QuoteParams | null>(null);
   useEffect(() => {
     quoteStoreRef.current = quoteStore;
   }, [quoteStore]);
+  useEffect(() => {
+    quoteParamsRef.current = quoteParams;
+  }, [quoteParams]);
 
   // One fetch per mint and size, shared by every page. Each rung is its own request, so rows
   // fill in as they arrive. Responses only ever update the entry they were requested for.
+  // When the mint, size or tolerance changes, requests still in flight are aborted.
   useEffect(() => {
-    if (!quoteParams || !currentKey) return;
+    const params = quoteParamsRef.current;
+    if (!params || !currentKey || quoteKey(params) !== currentKey) return;
     const forced = quoteNonce !== lastNonce.current;
     lastNonce.current = quoteNonce;
     const existing = quoteStoreRef.current[currentKey];
     const fresh = existing && Date.now() - existing.createdAt < QUOTE_TTL_MS;
-    const failed = existing?.rungs.some((rung) => rung.status === "error");
-    if (!forced && fresh && !failed) return;
-    const params = quoteParams;
+    const settled = existing?.rungs.every((rung) => rung.status === "done");
+    if (!forced && fresh && settled) return;
     const key = currentKey;
+    const controller = new AbortController();
+    let generation = 0;
     const handle = window.setTimeout(() => {
-      const generation = ++quoteGeneration.current;
+      generation = ++quoteGeneration.current;
+      const mine = generation;
       setQuoteStore((store) => {
         const entries = Object.values(store).sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_QUOTE_ENTRIES - 1);
         const next: Record<string, QuoteEntry> = {};
         for (const entry of entries) next[entry.key] = entry;
-        next[key] = { key, generation, createdAt: Date.now(), params, rungs: pendingRungs(params.sizeUsd) };
+        next[key] = { key, generation: mine, createdAt: Date.now(), params, rungs: pendingRungs(params.sizeUsd) };
         return next;
       });
       const settle = (state: RungState) =>
         setQuoteStore((store) => {
           const entry = store[key];
-          if (!entry || entry.generation !== generation) return store;
+          if (!entry || entry.generation !== mine) return store;
           return { ...store, [key]: { ...entry, rungs: settleRung(entry.rungs, state) } };
         });
       for (const multiple of QUOTE_MULTIPLES) {
@@ -250,21 +258,37 @@ export function MarketState({ children }: { children: React.ReactNode }) {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ ...params, multiple }),
+          signal: controller.signal,
         })
           .then(async (response) => {
             const body = (await response.json()) as QuoteLadder & { error?: string };
             if (!response.ok) throw new Error(body.error || "Quote request failed.");
             const rung = body.rungs.find((item) => item.multiple === multiple);
             if (!rung) throw new Error("The quote response did not include this size.");
+            if (controller.signal.aborted) return;
             settle({ status: "done", multiple, sizeUsd: rung.sizeUsd, rung, fetchedAt: body.fetchedAt, demo: body.demo, assumption: body.assumption });
           })
           .catch((error: unknown) => {
+            if (controller.signal.aborted) return;
             settle({ status: "error", multiple, sizeUsd: rungSize, error: error instanceof Error ? error.message : "Quote request failed." });
           });
       }
     }, QUOTE_DEBOUNCE_MS);
-    return () => window.clearTimeout(handle);
-  }, [quoteParams, currentKey, quoteNonce]);
+    return () => {
+      window.clearTimeout(handle);
+      controller.abort();
+      if (!generation) return;
+      // An aborted entry would sit half pending, so drop it. Coming back to this size refetches.
+      const aborted = generation;
+      setQuoteStore((store) => {
+        const entry = store[key];
+        if (!entry || entry.generation !== aborted || entry.rungs.every((rung) => rung.status !== "pending")) return store;
+        const next = { ...store };
+        delete next[key];
+        return next;
+      });
+    };
+  }, [currentKey, quoteNonce]);
 
   const entry = currentKey ? quoteStore[currentKey] : undefined;
   const rungs = useMemo(() => (quoteParams ? (entry?.rungs ?? pendingRungs(quoteParams.sizeUsd)) : []), [entry, quoteParams]);

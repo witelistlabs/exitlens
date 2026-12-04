@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { exitLiquidityLimit } from "@/lib/calc/exit-cap";
 import { pastTolerance } from "@/lib/calc/tolerance";
 import { formatPct, formatPrecise, formatUsd, shortMint } from "@/lib/format";
+import { maskOffensive } from "@/lib/moderation";
 import { settledExitRungs, type RungState } from "@/lib/quotes/rungs";
 import { LadderChart } from "@/components/Charts";
 import { usePageToken, useQuotes } from "@/components/state";
@@ -47,7 +48,7 @@ export function ExitView() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Eyebrow>Exit simulator</Eyebrow>
-          <h1 className="mt-1 text-xl font-medium">{detail.symbol || "Token"} to USDC, and USDC to {detail.symbol || "token"}</h1>
+          <h1 className="mt-1 text-xl font-medium">{maskOffensive(detail.symbol) || "Token"} to USDC, and USDC to {maskOffensive(detail.symbol) || "token"}</h1>
           <p className="mt-1 max-w-xl text-sm text-muted">Quotes are point-in-time estimates. Each size is quoted on its own and fills in as it arrives. A line on the chart only connects the quoted sizes. It does not fill in a guarantee.</p>
         </div>
         {ladder ? <Timestamp at={ladder.fetchedAt} prefix="Quote time" /> : <Skeleton className="h-4 w-40" />}

@@ -56,7 +56,7 @@ export function RiskView() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Eyebrow>Risk</Eyebrow>
-          <h1 className="mt-1 text-xl font-medium">{detail.symbol || "Token"} · {maskOffensive(detail.name) || "Name unavailable"}</h1>
+          <h1 className="mt-1 text-xl font-medium">{maskOffensive(detail.symbol) || "Token"} · {maskOffensive(detail.name) || "Name unavailable"}</h1>
           <p className="num text-xs text-muted">{detail.mint}</p>
         </div>
         <Timestamp at={detail.fetchedAt} prefix="Fetched" />
