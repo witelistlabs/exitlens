@@ -11,6 +11,7 @@ import { formatUsd, formatWhen } from "@/lib/format";
 import { JOURNAL_KEY } from "@/components/PlanView";
 import { CategoryPill, Eyebrow, ghostButtonClass, Kind, PageHeader, Panel, Stat, Timestamp, TokenAvatar } from "@/components/ui";
 import { maskOffensive } from "@/lib/moderation";
+import { useRecent, useToken } from "@/components/state";
 
 function useJournal(): [JournalEntry[], (next: JournalEntry[]) => void] {
   const raw = useSyncExternalStore(
@@ -43,6 +44,10 @@ export function JournalView() {
   const { publicKey, signMessage, sendTransaction } = useWallet();
   const { connection } = useConnection();
   const [entries, write] = useJournal();
+  const { detail: loadedToken } = useToken();
+  const recent = useRecent();
+  const imageFor = (mint: string): string | null =>
+    (loadedToken?.mint === mint ? loadedToken.imageUrl : null) ?? recent.find((item) => item.mint === mint)?.imageUrl ?? null;
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
@@ -179,7 +184,7 @@ export function JournalView() {
           <Panel key={entry.id} as="article" flush>
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
               <div className="flex min-w-0 items-center gap-3">
-                <TokenAvatar symbol={maskOffensive(entry.token.symbol)} size={34} />
+                <TokenAvatar symbol={maskOffensive(entry.token.symbol)} imageUrl={imageFor(entry.token.mint)} size={34} />
                 <div className="min-w-0">
                   <h2 className="text-[15px] font-medium">{maskOffensive(entry.token.symbol) || "Token"} <span className="font-normal text-muted">· {maskOffensive(entry.token.name) || entry.token.mint}</span></h2>
                   <p className="num truncate text-xs text-muted">{entry.token.mint}</p>
