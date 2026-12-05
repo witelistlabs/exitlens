@@ -47,11 +47,12 @@ input[type="range"] {
   height: 36px !important;
   border-radius: 6px !important;
   white-space: nowrap !important;
-  background: #b8f36b !important;
-  color: #0b0d10 !important;
+  background: transparent !important;
+  border: 1px solid #252c35 !important;
+  color: #e7ebef !important;
   font-family: inherit !important;
   font-size: 13px !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
   line-height: 1 !important;
 }
 
@@ -63,8 +64,9 @@ input[type="range"] {
   }
 }
 
-.wallet-adapter-button:hover {
-  background: #c8f58a !important;
+.wallet-adapter-button:not([disabled]):hover {
+  background: #1b2028 !important;
+  border-color: #323b46 !important;
 }
 
 .wallet-adapter-modal-wrapper {
