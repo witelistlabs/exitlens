@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Category } from "@/lib/calc/categories";
 import { formatNumber, formatUsd, formatUsdShort, formatWhen, shortMint } from "@/lib/format";
@@ -118,6 +119,10 @@ export function DiscoverView() {
         <div>
           <h1 className="text-xl font-semibold tracking-[-0.01em]">Discover</h1>
           <p className="mt-0.5 text-[13px] text-muted">Find a Solana token, then check its exit. Information only, not advice to trade.</p>
+          <p className="mt-2 flex flex-wrap gap-2 text-xs">
+            <Link className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-ink hover:bg-elevated" href="/compare">Compare Bonk with a thin token <span aria-hidden="true">→</span></Link>
+            <Link className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-ink hover:bg-elevated" href="/wallet">Scan a wallet <span aria-hidden="true">→</span></Link>
+          </p>
         </div>
         <form onSubmit={onSearch} className="flex gap-2 lg:w-[460px]" role="search">
           <label className="relative flex-1">
