@@ -172,3 +172,21 @@ export function Attribution() {
     </footer>
   );
 }
+
+/** Inside or past the slippage tolerance. Inside is neutral, never green; past is amber with a glyph. */
+export function ToleranceTag({ status, short = false }: { status: "inside" | "past" | "unavailable" | "pending"; short?: boolean }) {
+  if (status === "pending") return <span className="text-xs text-muted">Quoting</span>;
+  if (status === "unavailable") return <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted"><span aria-hidden="true">○</span>Unavailable</span>;
+  if (status === "past") {
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-warn/50 px-1.5 py-0.5 text-xs font-medium text-warn">
+        <span aria-hidden="true">▲</span>{short ? "Past" : "Past tolerance"}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs font-medium text-ink">
+      <span aria-hidden="true" className="text-muted">●</span>{short ? "Inside" : "Inside tolerance"}
+    </span>
+  );
+}

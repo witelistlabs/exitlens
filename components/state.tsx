@@ -15,7 +15,15 @@ const DETAIL_TTL_MS = 60_000;
 /** Settled quotes for one mint and size are shared by Risk, Exit Simulator and Planner for this long. */
 const QUOTE_TTL_MS = 60_000;
 const QUOTE_DEBOUNCE_MS = 300;
-const MAX_QUOTE_ENTRIES = 24;
+const MAX_QUOTE_ENTRIES = 40;
+/** Single-size sell quotes (wallet bags, the comparison) run at most this many at a time. */
+const SELL_CONCURRENCY = 2;
+const SELL_PREFIX = "sell1|";
+
+/** Store key for a 1x sell-only quote. It never collides with a full ladder for the same inputs. */
+export function sellQuoteKey(params: QuoteParams): string {
+  return SELL_PREFIX + quoteKey(params);
+}
 
 export type RecentToken = {
   mint: string;
@@ -55,6 +63,10 @@ type QuoteContextValue = {
   loading: boolean;
   error: string | null;
   refresh: () => void;
+  /** The 1x sell quote for any token and size, from the same store and quote route. */
+  sellQuoteFor: (params: QuoteParams) => RungState | null;
+  /** Requests a 1x sell quote unless a fresh one is already stored or in flight. */
+  ensureSellQuote: (params: QuoteParams, force?: boolean) => void;
 };
 
 type QuoteEntry = {
@@ -292,6 +304,61 @@ export function MarketState({ children }: { children: React.ReactNode }) {
     };
   }, [currentKey, quoteNonce]);
 
+  // Sell-only quotes for other tokens share the store, the TTL and the /api/quotes route.
+  // They are queued so a wallet with many bags does not burst the quote provider.
+  const sellQueue = useRef<Array<{ key: string; params: QuoteParams }>>([]);
+  const sellActive = useRef(0);
+  const sellInFlight = useRef(new Set<string>());
+  const pumpSell = useRef<() => void>(() => {});
+  useEffect(() => {
+    pumpSell.current = () => {
+      while (sellActive.current < SELL_CONCURRENCY && sellQueue.current.length > 0) {
+        const job = sellQueue.current.shift();
+        if (!job) break;
+        sellActive.current += 1;
+        void fetch("/api/quotes", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...job.params, multiple: 1 }),
+        })
+          .then(async (response): Promise<RungState> => {
+            const body = (await response.json()) as QuoteLadder & { error?: string };
+            if (!response.ok) throw new Error(body.error || "Quote request failed.");
+            const rung = body.rungs.find((item) => item.multiple === 1);
+            if (!rung) throw new Error("The quote response did not include this size.");
+            return { status: "done", multiple: 1, sizeUsd: rung.sizeUsd, rung, fetchedAt: body.fetchedAt, demo: body.demo, assumption: body.assumption };
+          })
+          .catch((error: unknown): RungState => ({ status: "error", multiple: 1, sizeUsd: job.params.sizeUsd, error: error instanceof Error ? error.message : "Quote request failed." }))
+          .then((state) => {
+            setQuoteStore((store) => {
+              const existing = store[job.key];
+              if (!existing) return store;
+              return { ...store, [job.key]: { ...existing, rungs: [state] } };
+            });
+          })
+          .finally(() => {
+            sellActive.current -= 1;
+            sellInFlight.current.delete(job.key);
+            pumpSell.current();
+          });
+      }
+    };
+  }, []);
+  const ensureSellQuote = useCallback((params: QuoteParams, force = false) => {
+    const key = sellQuoteKey(params);
+    if (sellInFlight.current.has(key)) return;
+    const existing = quoteStoreRef.current[key];
+    const fresh = existing && Date.now() - existing.createdAt < QUOTE_TTL_MS && existing.rungs.every((rung) => rung.status !== "pending");
+    if (fresh && !force) return;
+    sellInFlight.current.add(key);
+    const entry: QuoteEntry = { key, generation: 0, createdAt: Date.now(), params, rungs: [{ status: "pending", multiple: 1, sizeUsd: params.sizeUsd }] };
+    quoteStoreRef.current = { ...quoteStoreRef.current, [key]: entry };
+    setQuoteStore((store) => ({ ...store, [key]: entry }));
+    sellQueue.current.push({ key, params });
+    pumpSell.current();
+  }, []);
+  const sellQuoteFor = useCallback((params: QuoteParams) => quoteStore[sellQuoteKey(params)]?.rungs[0] ?? null, [quoteStore]);
+
   const entry = currentKey ? quoteStore[currentKey] : undefined;
   const rungs = useMemo(() => (quoteParams ? (entry?.rungs ?? pendingRungs(quoteParams.sizeUsd)) : []), [entry, quoteParams]);
   const ladder = useMemo(() => (quoteParams ? ladderFromRungs(quoteParams, rungs) : null), [quoteParams, rungs]);
@@ -349,8 +416,10 @@ export function MarketState({ children }: { children: React.ReactNode }) {
           ? errors[0]
           : null,
       refresh: () => setQuoteNonce((value) => value + 1),
+      sellQuoteFor,
+      ensureSellQuote,
     }),
-    [sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, referenceOverride, ladder, rungs, quoteLoading, current, referenceReady, allFailed, errors],
+    [sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, referenceOverride, ladder, rungs, quoteLoading, current, referenceReady, allFailed, errors, sellQuoteFor, ensureSellQuote],
   );
 
   return (
@@ -389,4 +458,24 @@ export function useRecent() {
       return [];
     }
   }, [raw]);
+}
+
+/** The 1x sell quote for a token and size from the shared store, requested when missing. */
+export function useSellQuote(params: QuoteParams | null): { state: RungState | null; refresh: () => void } {
+  const { sellQuoteFor, ensureSellQuote } = useQuotes();
+  const state = params ? sellQuoteFor(params) : null;
+  const key = params ? sellQuoteKey(params) : null;
+  const missing = state == null;
+  const paramsRef = useRef(params);
+  useEffect(() => {
+    paramsRef.current = params;
+  });
+  useEffect(() => {
+    if (!key || !missing || !paramsRef.current) return;
+    ensureSellQuote(paramsRef.current);
+  }, [key, missing, ensureSellQuote]);
+  const refresh = useCallback(() => {
+    if (paramsRef.current) ensureSellQuote(paramsRef.current, true);
+  }, [ensureSellQuote]);
+  return { state, refresh };
 }

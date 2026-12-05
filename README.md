@@ -22,7 +22,7 @@ Open http://localhost:3000.
 | --- | --- |
 | `COINGECKO_API_KEY` | Server-only CoinGecko key |
 | `COINGECKO_API_TIER` | `demo` (default) or `pro`. Demo calls `api.coingecko.com` with `x-cg-demo-api-key`. Pro calls `pro-api.coingecko.com` with `x-cg-pro-api-key`. |
-| `SOLANA_RPC_URL` | Server-only mainnet RPC, used to read the mint account |
+| `SOLANA_RPC_URL` | Server-only mainnet RPC, used to read the mint account and for the read-only wallet scan. The wallet scan reports an error when it is not set. |
 | `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL` | Browser devnet RPC for the optional memo. Do not put a secret here. |
 | `JUPITER_API_KEY` | Optional. Sent as `x-api-key` when set. |
 | `DEMO_MODE` | `1` uses the recorded sample and makes no external calls |
@@ -67,11 +67,16 @@ Attribution sits at the bottom of every screen: "Data provided by Coingecko", "O
 - **Mint account read.** The server calls `getAccountInfo` on `SOLANA_RPC_URL` and decodes the SPL mint so you can see whether mint authority and freeze authority are set. If the RPC read fails, the screen falls back to CoinGecko token info.
 - **Jupiter quotes.** `GET https://api.jup.ag/swap/v2/order` is called without a `taker`, so Jupiter returns a quote and no transaction. ExitLens requests token-to-USDC and USDC-to-token at 1x, 2x, 5x and 10x. Quotes are labelled live executable, with a timestamp. The transaction field is discarded. No swap is built or sent.
 - **Wallet.** `@solana/wallet-adapter-react` connects Phantom and Solflare. `@solana-mobile/wallet-standard-mobile` registers Mobile Wallet Adapter for Seeker and Android Chrome.
-- **Paper record.** A decision record (token, inputs, quotes, risk dimensions, timestamp) is saved in the browser. You can sign its SHA-256 hash with `signMessage`. You can also write that hash as a Memo program transaction on devnet. The memo needs devnet SOL. It does not move mainnet funds.
+- **Wallet scan (read-only).** On the Wallet screen the server reads the connected wallet's public address with `getParsedTokenAccountsByOwner` (SPL Token and Token-2022) and `getBalance` on `SOLANA_RPC_URL`, prices the mints with CoinGecko's on-chain multi-token endpoint, and quotes a sell of each of the 12 largest bags to USDC through the same quote route and cost helpers as the Exit Simulator. It never asks the wallet to sign, send or approve anything, and a test checks the scan code contains no signing or sending calls. A pasted public address works the same way. Without `SOLANA_RPC_URL` the scan says so and reads nothing. Demo mode does not read real wallets.
+- **Paper record.** A decision record (token, inputs, quotes, risk dimensions, timestamp) is saved in the browser. You can sign its SHA-256 hash with `signMessage`, and the Journal verifies the stored signature against the record with Ed25519. You can also write that hash as a Memo program transaction on devnet. Before the wallet is asked to sign, ExitLens checks that the RPC's genesis hash is devnet's, then signs with `signTransaction` and sends through the devnet connection itself, so the memo cannot land on mainnet whichever network the wallet is set to. The memo needs devnet SOL; the Journal shows the devnet balance and can request a devnet airdrop. It does not move mainnet funds.
+
+## Liquidity contrast
+
+The Compare screen (linked from Discover) sells the same size, US$1,000 by default, of Bonk and of Star Atlas (ATLAS, `ATLASXmbPQxBUYbxPsV97usA3fPQYEqzQBUHgiFCUsXx`) through live Jupiter quotes and shows the exit cost side by side. ATLAS is a long-running Solana game token, listed on CoinGecko, whose DEX liquidity has thinned to roughly US$120,000 across pools, so a US$1,000 sell quotes several percent of price impact against well under one percent for Bonk. It was picked for that contrast, not as a view on the project. The page always shows the live readings. In demo mode it explains that it needs live data.
 
 ## Screens
 
-Discover, Risk, Exit Simulator, Position Planner, and Journal. On a phone the navigation sits at the bottom. On a desktop it sits in a left sidebar.
+Discover, Risk, Exit Simulator, Position Planner, Wallet scan, and Journal, plus the Compare screen. On a phone the navigation sits at the bottom. On a desktop it sits in a left sidebar.
 
 Risk labels are Low, Moderate, Elevated, or High. The overall label is the highest of those categories. The rule is printed on the Risk screen. There is no weighted score. Colour is never the only signal: every category is also written out. Green is not used to mean safe.
 
