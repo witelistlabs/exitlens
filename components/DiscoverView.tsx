@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Category } from "@/lib/calc/categories";
 import { formatNumber, formatUsd, formatUsdShort, formatWhen, shortMint } from "@/lib/format";
 import { maskOffensive } from "@/lib/moderation";
 import { buttonClass, CategoryPill, inputClass, Panel, PanelHead, Skeleton, Timestamp, TokenAvatar } from "@/components/ui";
-import { RECENT_KEY, useToken, type RecentToken } from "@/components/state";
+import { useRecent, useToken } from "@/components/state";
 import type { MarketRow } from "@/lib/types";
 
 type SortKey = "asset" | "price" | "change" | "liquidity" | "volume" | "mcap" | "fdv" | "age" | "band";
@@ -33,25 +33,6 @@ function sortRows(rows: MarketRow[], key: SortKey, direction: 1 | -1) {
   });
 }
 
-function useRecent() {
-  const raw = useSyncExternalStore(
-    (onStoreChange) => {
-      const handler = () => onStoreChange();
-      window.addEventListener("exitlens-recent", handler);
-      return () => window.removeEventListener("exitlens-recent", handler);
-    },
-    () => localStorage.getItem(RECENT_KEY) || "[]",
-    () => "[]",
-  );
-  return useMemo(() => {
-    try {
-      const parsed = JSON.parse(raw) as RecentToken[];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }, [raw]);
-}
 
 export function DiscoverView() {
   const router = useRouter();

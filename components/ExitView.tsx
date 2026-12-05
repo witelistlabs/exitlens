@@ -9,7 +9,7 @@ import { ringSegments, sellCostReading, toBps } from "@/lib/calc/costs";
 import { formatBps, formatPct, formatPrecise, formatQuoteTime, formatUsd, formatUsdCompact, shortMint } from "@/lib/format";
 import { maskOffensive } from "@/lib/moderation";
 import { settledExitRungs, type RungState } from "@/lib/quotes/rungs";
-import { CostRing, SEGMENT_STYLE, SizeChart, tokensText } from "@/components/Charts";
+import { CostRing, SEGMENT_STYLE, SizeChart, tokensText, UNUSED } from "@/components/Charts";
 import { usePageToken, useQuotes } from "@/components/state";
 import { Eyebrow, Field, ghostButtonClass, inputClass, Kind, Meter, Panel, PanelHead, Skeleton, Timestamp, TokenAvatar } from "@/components/ui";
 import type { QuoteRung, TokenDetail } from "@/lib/types";
@@ -145,12 +145,6 @@ export function ExitView() {
   );
 }
 
-/** A ring segment's bps; when the segment holds less than the raw reading, show both. */
-function ringValue(segmentBps: number, rawBps: number | null): string {
-  if (rawBps != null && rawBps > segmentBps + 0.5) return `${formatBps(segmentBps).replace(/ bps$/, "")} of ${formatBps(rawBps)}`;
-  return formatBps(segmentBps);
-}
-
 function Legend({ swatch, label }: { swatch: "bar" | "dash" | "square" | "dot" | "tolerance"; label: string }) {
   return (
     <span className="inline-flex items-center gap-2">
@@ -241,6 +235,7 @@ function CostPanel({
     feeBps: sell?.feeBps,
   });
   const segments = ringSegments(reading);
+  const past = reading.bindingBps != null && reading.bindingBps > toleranceBps;
   const status = pending ? "pending" : state?.status === "error" || !sell ? "unavailable" : statusOf(state.rung, tolerancePercent);
   const scale = Math.max(toleranceBps * 1.25, reading.slippageBps ?? 0, reading.impactBps ?? 0, reading.feeBps ?? 0, 1);
   const stateError = state?.status === "error" ? state.error : state?.status === "done" ? state.rung.sellError : null;
@@ -264,23 +259,21 @@ function CostPanel({
           <span className="sm:hidden"><CostRing segments={segments} bindingBps={reading.bindingBps} toleranceBps={toleranceBps} pending={pending} size={156} /></span>
           <span className="hidden sm:block"><CostRing segments={segments} bindingBps={reading.bindingBps} toleranceBps={toleranceBps} pending={pending} size={204} /></span>
           <ul className="space-y-1.5 text-[11px] text-muted md:w-[204px]">
-            {(["impact", "fee", "gap"] as const).map((id) => {
-              const item = segments.find((segment) => segment.id === id);
-              const past = reading.bindingBps != null && reading.bindingBps > toleranceBps;
-              return (
-                <li key={id} className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-sm" style={{ background: past ? SEGMENT_STYLE[id].past : SEGMENT_STYLE[id].colour }} aria-hidden="true" />
-                    {id === "gap" ? "Reference gap" : SEGMENT_STYLE[id].label.replace("Jupiter price ", "Price ")}
-                  </span>
-                  <span className="num text-ink">{pending ? "" : ringValue(item?.bps ?? 0, id === "impact" ? reading.impactBps : id === "fee" ? reading.feeBps : null)}</span>
-                </li>
-              );
-            })}
-            <li className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#2E3640]" aria-hidden="true" />Unused tolerance</span>
-              <span className="num text-ink">{pending || reading.bindingBps == null ? "" : formatBps(Math.max(toleranceBps - Math.max(reading.bindingBps, 0), 0))}</span>
-            </li>
+            {segments.filter((segment) => segment.bps > 0).map(({ id, bps }) => (
+              <li key={id} className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-sm" style={{ background: past ? SEGMENT_STYLE[id].past : SEGMENT_STYLE[id].colour }} aria-hidden="true" />
+                  {id === "gap" ? "Reference gap" : SEGMENT_STYLE[id].label.replace("Jupiter price ", "Price ")}
+                </span>
+                <span className="num text-ink">{pending ? "" : formatBps(bps)}</span>
+              </li>
+            ))}
+            {!pending && reading.bindingBps != null && toleranceBps - Math.max(reading.bindingBps, 0) > 0.05 ? (
+              <li className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: UNUSED }} aria-hidden="true" />Unused tolerance</span>
+                <span className="num text-ink">{formatBps(toleranceBps - Math.max(reading.bindingBps, 0))}</span>
+              </li>
+            ) : null}
           </ul>
         </div>
         <div className="min-w-0 space-y-5">
@@ -309,7 +302,7 @@ function CostPanel({
         <CellStat label="Minimum output" value={pending ? null : sell?.minimumOutput == null ? "Unavailable" : formatUsd(sell.minimumOutput)} />
       </dl>
       <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted sm:px-5">
-        The total is the binding reading, the worse of slippage and price impact, against your {formatPct(tolerancePercent)} tolerance. Segments split it into price impact, the quoted fee and the rest of the gap to the reference. When impact is the binding reading, the ring is impact alone. {sample ? "Recorded sample quote, not live Jupiter output." : `Executable Jupiter quote at ${formatQuoteTime(sell?.fetchedAt ?? null)}, a point-in-time estimate, not a guarantee of execution.`}
+        The total is the binding reading, the worse of slippage and price impact, against your {formatPct(tolerancePercent)} tolerance. The ring splits that total, so it is never double counted: price impact first, then the quoted fee, then the rest of the gap to the reference. Parts with no share of the total are left out of the ring. The bars above show each raw reading in full. {sample ? "Recorded sample quote, not live Jupiter output." : `Executable Jupiter quote at ${formatQuoteTime(sell?.fetchedAt ?? null)}, a point-in-time estimate, not a guarantee of execution.`}
       </p>
     </Panel>
   );

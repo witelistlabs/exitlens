@@ -49,10 +49,13 @@ export function CloseChart({ candles }: { candles: Candle[] }) {
   );
 }
 
+/** Unused tolerance: Graphite, clearly darker than every cost segment. */
+export const UNUSED = "#2A313A";
+
 export const SEGMENT_STYLE: Record<RingSegment["id"], { label: string; colour: string; past: string }> = {
-  impact: { label: "Jupiter price impact", colour: "#E7EBEF", past: "#E5A84B" },
-  fee: { label: "Quote fee", colour: "#8190A3", past: "#B9884A" },
-  gap: { label: "Rest of the gap to the reference", colour: "#4A5563", past: "#7A6140" },
+  impact: { label: "Jupiter price impact", colour: "#8190A3", past: "#E5A84B" },
+  fee: { label: "Quote fee", colour: "#E7EBEF", past: "#C98F3E" },
+  gap: { label: "Rest of the gap to the reference", colour: "#E5A84B", past: "#A97935" },
 };
 
 /**
@@ -61,15 +64,16 @@ export const SEGMENT_STYLE: Record<RingSegment["id"], { label: string; colour: s
  * and the label turn amber and the label says so, so colour is never the only signal.
  */
 export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 196 }: { segments: RingSegment[]; bindingBps: number | null; toleranceBps: number; pending?: boolean; size?: number }) {
-  const stroke = Math.round(size * 0.1);
+  const stroke = Math.round(size * 0.15);
   const radius = (size - stroke) / 2 - 2;
   const circumference = 2 * Math.PI * radius;
   const centre = size / 2;
   const past = bindingBps != null && bindingBps > toleranceBps;
   const scale = Math.max(toleranceBps, bindingBps ?? 0, 1);
-  const gap = segments.length > 1 ? 2.5 : 0;
+  const visible = segments.filter((segment) => segment.bps > 0);
+  const gap = visible.length > 1 ? 2.5 : 0;
   let offset = 0;
-  const arcs = segments.map((segment) => {
+  const arcs = visible.map((segment) => {
     const length = (segment.bps / scale) * circumference;
     const arc = { segment, start: offset, length };
     offset += length;
@@ -88,7 +92,7 @@ export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 1
             cy={centre}
             r={radius}
             fill="none"
-            stroke="#2E3640"
+            stroke={UNUSED}
             strokeWidth={stroke}
             strokeDasharray={`${(Math.min(toleranceBps, scale) / scale) * circumference - used} ${circumference}`}
             strokeDashoffset={-used}
@@ -134,9 +138,9 @@ export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 1
             <span className={`num mt-0.5 font-semibold leading-none tracking-[-0.02em] ${past ? "text-warn" : "text-ink"}`} style={{ fontSize: size * 0.18 }}>
               {bindingBps == null ? "n/a" : formatBps(Math.max(bindingBps, 0)).replace(" bps", "")}
             </span>
-            <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">bps</span>
-            <span className={`num mt-1.5 text-[11px] ${past ? "font-medium text-warn" : "text-muted"}`}>
-              {past ? "▲ Past tolerance" : `of ${formatBps(toleranceBps)} tolerance`}
+            <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted">bps</span>
+            <span className={`num mt-1 text-[10px] leading-tight ${past ? "font-medium text-warn" : "text-muted"}`}>
+              {past ? <>▲ Past<br />tolerance</> : <>of {formatBps(toleranceBps)}<br />tolerance</>}
             </span>
           </>
         )}

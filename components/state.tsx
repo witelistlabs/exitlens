@@ -26,6 +26,8 @@ export type RecentToken = {
   volume24hUsd: number | null;
   label: string;
   checkedAt: string;
+  /** CoinGecko token image, only when CoinGecko returned one. */
+  imageUrl?: string | null;
 };
 
 type TokenContextValue = {
@@ -316,6 +318,7 @@ export function MarketState({ children }: { children: React.ReactNode }) {
         priceUsd: current.referencePriceUsd,
         liquidityUsd: current.concentration.totalUsd,
         volume24hUsd: current.volume24hUsd,
+        imageUrl: current.imageUrl ?? null,
         label: overall ? CATEGORY_LABEL[overall] : "Unavailable",
         checkedAt: new Date().toISOString(),
       },
@@ -365,4 +368,25 @@ export function readRecent(): RecentToken[] {
   } catch {
     return [];
   }
+}
+
+/** The recently analysed tokens in this browser, kept in sync across views. */
+export function useRecent() {
+  const raw = useSyncExternalStore(
+    (onStoreChange) => {
+      const handler = () => onStoreChange();
+      window.addEventListener("exitlens-recent", handler);
+      return () => window.removeEventListener("exitlens-recent", handler);
+    },
+    () => localStorage.getItem(RECENT_KEY) || "[]",
+    () => "[]",
+  );
+  return useMemo(() => {
+    try {
+      const parsed = JSON.parse(raw) as RecentToken[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }, [raw]);
 }
