@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact } from "@/lib/format";
+import { formatBps, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact, formatUsdShort } from "@/lib/format";
 
 describe("number formatting", () => {
   it("keeps Bonk-scale prices exact instead of rounding them to 0.000002", () => {
@@ -56,5 +56,20 @@ describe("formatBps", () => {
   it("says unavailable for missing values", () => {
     expect(formatBps(null)).toBe("Unavailable");
     expect(formatBps(Number.NaN)).toBe("Unavailable");
+  });
+});
+
+describe("formatUsdShort", () => {
+  it("abbreviates large values for dense tables", () => {
+    expect(formatUsdShort(34_210)).toBe("US$34.2K");
+    expect(formatUsdShort(1_208_262.4)).toBe("US$1.21M");
+    expect(formatUsdShort(674_000)).toBe("US$674K");
+    expect(formatUsdShort(2_400_000_000)).toBe("US$2.4B");
+    expect(formatUsdShort(-5_500)).toBe("-US$5.5K");
+  });
+  it("keeps small values precise and marks missing ones", () => {
+    expect(formatUsdShort(558.1395)).toBe("US$558.14");
+    expect(formatUsdShort(null)).toBe("n/a");
+    expect(formatUsdShort(Number.NaN)).toBe("n/a");
   });
 });

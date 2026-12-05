@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lossPercentOfEquity, rewardToRisk, sellCostReading, toBps, toleranceUsed } from "@/lib/calc/costs";
+import { lossPercentOfEquity, rewardToRisk, ringSegments, sellCostReading, toBps, toleranceUsed } from "@/lib/calc/costs";
 import { sizePosition } from "@/lib/calc/sizing";
 
 describe("toBps", () => {
@@ -88,5 +88,30 @@ describe("lossPercentOfEquity", () => {
   });
   it("is unavailable without equity", () => {
     expect(lossPercentOfEquity(10, 1, 0)).toBeNull();
+  });
+});
+
+describe("ringSegments", () => {
+  it("splits slippage-bound readings into impact, fee and the remaining gap", () => {
+    const segments = ringSegments({ slippageBps: 62, impactBps: 40, feeBps: 10, bindingBps: 62 });
+    expect(segments).toEqual([
+      { id: "impact", bps: 40 },
+      { id: "fee", bps: 10 },
+      { id: "gap", bps: 12 },
+    ]);
+    expect(segments.reduce((sum, item) => sum + item.bps, 0)).toBe(62);
+  });
+  it("shows impact alone when impact is the binding reading", () => {
+    expect(ringSegments({ slippageBps: -4, impactBps: 33, feeBps: 10, bindingBps: 33 })).toEqual([{ id: "impact", bps: 33 }]);
+  });
+  it("caps the fee at what is left of the binding reading", () => {
+    expect(ringSegments({ slippageBps: 12, impactBps: 8, feeBps: 10, bindingBps: 12 })).toEqual([
+      { id: "impact", bps: 8 },
+      { id: "fee", bps: 4 },
+    ]);
+  });
+  it("is empty when there is no positive reading", () => {
+    expect(ringSegments({ slippageBps: -2, impactBps: 0, feeBps: 0, bindingBps: 0 })).toEqual([]);
+    expect(ringSegments({ slippageBps: null, impactBps: null, feeBps: null, bindingBps: null })).toEqual([]);
   });
 });

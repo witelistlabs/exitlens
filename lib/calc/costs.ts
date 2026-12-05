@@ -68,3 +68,24 @@ export function lossPercentOfEquity(finalTokens: number, lossPerTokenUsd: number
   if (![finalTokens, lossPerTokenUsd, equityUsd].every(Number.isFinite) || !(equityUsd > 0) || finalTokens < 0) return null;
   return ((finalTokens * lossPerTokenUsd) / equityUsd) * 100;
 }
+
+export type RingSegment = { id: "impact" | "fee" | "gap"; bps: number };
+
+/**
+ * Splits the binding reading into ring segments that add up to it exactly: Jupiter price
+ * impact first, then the quoted fee, then the rest of the gap to the reference price.
+ * When impact is the binding reading, the ring is impact alone. Nothing is added on top.
+ */
+export function ringSegments(reading: Pick<SellCostReading, "slippageBps" | "impactBps" | "feeBps" | "bindingBps">): RingSegment[] {
+  const total = reading.bindingBps;
+  if (total == null || !(total > 0)) return [];
+  const impact = Math.min(Math.max(reading.impactBps ?? 0, 0), total);
+  const rest = total - impact;
+  const fee = Math.min(Math.max(reading.feeBps ?? 0, 0), rest);
+  const gap = rest - fee;
+  const segments: RingSegment[] = [];
+  if (impact > 0) segments.push({ id: "impact", bps: impact });
+  if (fee > 0) segments.push({ id: "fee", bps: fee });
+  if (gap > 0) segments.push({ id: "gap", bps: gap });
+  return segments;
+}
