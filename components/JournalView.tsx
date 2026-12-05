@@ -9,7 +9,7 @@ import { journalHashPayload, type JournalEntry } from "@/lib/journal";
 import { memoText, sha256Hex, signedMessage, stableStringify, MEMO_PROGRAM_ID } from "@/lib/decision";
 import { formatUsd, formatWhen } from "@/lib/format";
 import { JOURNAL_KEY } from "@/components/PlanView";
-import { Eyebrow, Kind, Panel, Timestamp } from "@/components/ui";
+import { CategoryPill, Eyebrow, ghostButtonClass, Kind, PageHeader, Panel, Stat, Timestamp, TokenAvatar } from "@/components/ui";
 import { maskOffensive } from "@/lib/moderation";
 
 function useJournal(): [JournalEntry[], (next: JournalEntry[]) => void] {
@@ -160,55 +160,94 @@ export function JournalView() {
   }
 
   return (
-    <div className="space-y-4">
-      <header>
-        <Eyebrow>Journal</Eyebrow>
-        <h1 className="mt-1 text-xl font-medium">Paper records</h1>
-        <p className="mt-1 max-w-xl text-sm text-muted">Each record keeps the inputs, quotes, and risk dimensions from the moment you saved it. Recheck compares liquidity, price, and the 1x sell quote with a fresh read. Nothing here is a trade.</p>
-      </header>
-      {note ? <p className="text-sm text-muted">{note}</p> : null}
-      {entries.length === 0 ? <Panel><p className="text-sm text-muted">No paper records in this browser yet. Save one from the position planner.</p></Panel> : null}
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Journal"
+        title="Paper records"
+        description={<p className="max-w-xl">Each record keeps the inputs, quotes, and risk dimensions from the moment you saved it. Recheck compares liquidity, price, and the 1x sell quote with a fresh read. Nothing here is a trade.</p>}
+        right={entries.length ? <span className="num rounded border border-line px-2 py-1 text-xs text-muted">{entries.length} {entries.length === 1 ? "record" : "records"}</span> : null}
+      />
+      {note ? <p className="rounded-md border border-line bg-panel px-4 py-3 text-sm text-muted">{note}</p> : null}
+      {entries.length === 0 ? (
+        <Panel className="py-10 text-center">
+          <p className="text-sm text-muted">No paper records in this browser yet. Save one from the position planner.</p>
+        </Panel>
+      ) : null}
       {entries.map((entry) => {
         const savedProceeds = entry.ladder?.rungs.find((rung) => rung.multiple === 1)?.sell?.proceedsUsd ?? null;
         return (
-          <Panel key={entry.id}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-medium">{maskOffensive(entry.token.symbol) || "Token"} · {maskOffensive(entry.token.name) || entry.token.mint}</h2>
-                <p className="num text-xs text-muted">{entry.token.mint}</p>
+          <Panel key={entry.id} as="article" flush>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <TokenAvatar symbol={maskOffensive(entry.token.symbol)} size={34} />
+                <div className="min-w-0">
+                  <h2 className="text-[15px] font-medium">{maskOffensive(entry.token.symbol) || "Token"} <span className="font-normal text-muted">· {maskOffensive(entry.token.name) || entry.token.mint}</span></h2>
+                  <p className="num truncate text-xs text-muted">{entry.token.mint}</p>
+                </div>
               </div>
-              <div className="text-right">
+              <div className="flex flex-wrap items-center gap-2">
+                <CategoryPill category={entry.overall} prefix="Overall" />
                 <Kind kind={entry.demo ? "sample" : "observed"} />
-                <div className="mt-1"><Timestamp at={entry.savedAt} prefix="Saved" /></div>
+                <Timestamp at={entry.savedAt} prefix="Saved" />
               </div>
             </div>
-            <p className="mt-3 text-sm">Overall label {entry.overall ? CATEGORY_LABEL[entry.overall] : "Unavailable"}</p>
-            <p className="num text-sm text-muted">Size {formatUsd(entry.inputs.sizeUsd)} · Equity {formatUsd(entry.inputs.equityUsd)} · Risk {entry.inputs.riskPercent}% · Entry {formatUsd(entry.inputs.entryPriceUsd)} · Stop {formatUsd(entry.inputs.stopPriceUsd)}</p>
-            <p className="num text-sm text-muted">Reference {formatUsd(entry.referencePriceUsd)} · Listed liquidity {formatUsd(entry.liquidityUsd)} · 1x sell proceeds {formatUsd(savedProceeds)}</p>
-            <p className="mt-2 text-sm">{entry.sizing.ok ? `Maximum defensible position size at save ${formatUsd(entry.sizing.finalNotionalUsd)}.` : entry.sizing.reason}</p>
-            <ul className="mt-2 space-y-1 text-xs text-muted">
-              {entry.dimensions.map((dimension) => (
-                <li key={dimension.id}>{dimension.title}: {dimension.category ? CATEGORY_LABEL[dimension.category] : "Unavailable"}. {dimension.supporting}</li>
-              ))}
-            </ul>
+            <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+              <div className="space-y-4">
+                <div>
+                  <Eyebrow>Maximum defensible position size at save</Eyebrow>
+                  <p className="num mt-1.5 text-[24px] font-semibold">{entry.sizing.ok ? formatUsd(entry.sizing.finalNotionalUsd) : "Unavailable"}</p>
+                  {entry.sizing.ok ? null : <p className="text-sm text-muted">{entry.sizing.reason}</p>}
+                </div>
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <Stat label="Size" value={formatUsd(entry.inputs.sizeUsd)} />
+                  <Stat label="Equity" value={formatUsd(entry.inputs.equityUsd)} />
+                  <Stat label="Risk" value={`${entry.inputs.riskPercent}%`} />
+                  <Stat label="Entry" value={formatUsd(entry.inputs.entryPriceUsd)} />
+                  <Stat label="Stop" value={formatUsd(entry.inputs.stopPriceUsd)} />
+                  <Stat label="Reference" value={formatUsd(entry.referencePriceUsd)} />
+                  <Stat label="Listed liquidity" value={formatUsd(entry.liquidityUsd)} />
+                  <Stat label="1x sell proceeds" value={formatUsd(savedProceeds)} />
+                </dl>
+              </div>
+              <div>
+                <Eyebrow>Dimensions at save</Eyebrow>
+                <ul className="mt-2 divide-y divide-line/70 text-xs">
+                  {entry.dimensions.map((dimension) => (
+                    <li key={dimension.id} className="flex items-start justify-between gap-3 py-2">
+                      <span className="min-w-0">
+                        <span className="block text-sm text-ink">{dimension.title}</span>
+                        <span className="num block leading-5 text-muted">{dimension.supporting}</span>
+                      </span>
+                      <span className="shrink-0 text-sm">{dimension.category ? CATEGORY_LABEL[dimension.category] : "Unavailable"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
             {entry.recheck ? (
-              <div className="mt-3 border border-line p-3 text-sm">
-                <p>Recheck {formatWhen(entry.recheck.fetchedAt)} {entry.recheck.demo ? "(sample)" : ""}</p>
-                <p className="num">Price {changeText(entry.referencePriceUsd, entry.recheck.priceUsd, formatUsd)}</p>
-                <p className="num">Listed liquidity {changeText(entry.liquidityUsd, entry.recheck.liquidityUsd, formatUsd)}</p>
-                <p className="num">1x sell proceeds {changeText(savedProceeds, entry.recheck.sellProceedsUsd, formatUsd)}</p>
+              <div className="mx-4 mb-4 rounded-md border border-line bg-bg-2 p-3 text-sm sm:mx-5">
+                <p className="text-xs text-muted">Recheck {formatWhen(entry.recheck.fetchedAt)} {entry.recheck.demo ? "(sample)" : ""}</p>
+                <div className="num mt-2 grid gap-1 sm:grid-cols-3">
+                  <p><span className="text-muted">Price </span>{changeText(entry.referencePriceUsd, entry.recheck.priceUsd, formatUsd)}</p>
+                  <p><span className="text-muted">Listed liquidity </span>{changeText(entry.liquidityUsd, entry.recheck.liquidityUsd, formatUsd)}</p>
+                  <p><span className="text-muted">1x sell proceeds </span>{changeText(savedProceeds, entry.recheck.sellProceedsUsd, formatUsd)}</p>
+                </div>
               </div>
             ) : null}
-            {entry.signature ? <p className="mt-3 break-all text-xs text-muted">Signed by {entry.signature.publicKey} at {formatWhen(entry.signature.signedAt)}. Signature {entry.signature.signature}</p> : null}
-            {entry.memo ? (
-              <p className="mt-2 text-xs text-muted">
-                Devnet memo <a className="underline" href={`https://explorer.solana.com/tx/${entry.memo.signature}?cluster=devnet`}>{entry.memo.signature}</a>
-              </p>
+            {entry.signature || entry.memo ? (
+              <div className="space-y-1 px-4 pb-4 sm:px-5">
+                {entry.signature ? <p className="break-all text-xs text-muted">Signed by {entry.signature.publicKey} at {formatWhen(entry.signature.signedAt)}. Signature {entry.signature.signature}</p> : null}
+                {entry.memo ? (
+                  <p className="break-all text-xs text-muted">
+                    Devnet memo <a className="underline" href={`https://explorer.solana.com/tx/${entry.memo.signature}?cluster=devnet`}>{entry.memo.signature}</a>
+                  </p>
+                ) : null}
+              </div>
             ) : null}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button className="border border-line px-3 py-2 text-sm" disabled={busy === entry.id} onClick={() => void recheck(entry)}>Recheck now</button>
-              <button className="border border-line px-3 py-2 text-sm" disabled={busy === entry.id} onClick={() => void sign(entry)}>Sign record hash</button>
-              <button className="border border-line px-3 py-2 text-sm" disabled={busy === entry.id} onClick={() => void writeMemo(entry)}>Write devnet memo</button>
+            <div className="flex flex-wrap gap-2 border-t border-line px-4 py-3 sm:px-5">
+              <button className={ghostButtonClass} disabled={busy === entry.id} onClick={() => void recheck(entry)}>Recheck now</button>
+              <button className={ghostButtonClass} disabled={busy === entry.id} onClick={() => void sign(entry)}>Sign record hash</button>
+              <button className={ghostButtonClass} disabled={busy === entry.id} onClick={() => void writeMemo(entry)}>Write devnet memo</button>
             </div>
           </Panel>
         );
