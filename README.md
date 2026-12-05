@@ -2,13 +2,19 @@
 
 ExitLens is a mobile-first pre-trade check for Solana tokens. You search a mint, see how liquidity is split across pools, and compare Jupiter quotes for leaving or entering a position at 1x, 2x, 5x and 10x your size. A position planner then caps that size by the cash you are willing to lose at your stop, including slippage and an execution-cost assumption. The app informs you. It does not tell you to buy or sell, and it never sends a mainnet swap.
 
-This project was built from 1 December 2026 for the Long Tail hackathon (Superteam Earn x CoinGecko API), Trading and Financial Markets track.
+Repository: https://github.com/witelistlabs/exitlens
+
+## Built in the hackathon window
+
+ExitLens was built during the CoinGecko Long Tail hackathon window (Superteam Earn x CoinGecko API), Trading and Financial Markets track, starting on 1 December 2026. The full commit history is public in this repository. The submission pack, including the video script, is in [docs/submission/](docs/submission/).
 
 ## Setup
 
-Requires Node.js 22.
+Requires Node.js 22 and npm.
 
 ```bash
+git clone https://github.com/witelistlabs/exitlens.git
+cd exitlens
 npm install
 cp .env.example .env.local
 npm run dev
@@ -16,16 +22,16 @@ npm run dev
 
 Open http://localhost:3000.
 
-`.env.example` lists every variable with placeholders. Copy it to `.env.local` and fill in `COINGECKO_API_KEY` for live data. Do not commit `.env.local`.
+`.env.example` lists every variable by name, with no values. Fill them in `.env.local`, which git ignores. For live data you need at least `COINGECKO_API_KEY`. Set `SOLANA_RPC_URL` to a mainnet RPC URL for the wallet scan (the public `https://api.mainnet-beta.solana.com` works, with tight rate limits). Do not commit `.env.local`.
 
 | Variable | Role |
 | --- | --- |
-| `COINGECKO_API_KEY` | Server-only CoinGecko key |
-| `COINGECKO_API_TIER` | `demo` (default) or `pro`. Demo calls `api.coingecko.com` with `x-cg-demo-api-key`. Pro calls `pro-api.coingecko.com` with `x-cg-pro-api-key`. |
-| `SOLANA_RPC_URL` | Server-only mainnet RPC, used to read the mint account and for the read-only wallet scan. The wallet scan reports an error when it is not set. |
-| `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL` | Browser devnet RPC for the optional memo. Do not put a secret here. |
+| `COINGECKO_API_KEY` | Server-only CoinGecko key. Required unless `DEMO_MODE=1`. |
+| `COINGECKO_API_TIER` | `demo` (the default when blank) or `pro`. Demo calls `api.coingecko.com` with `x-cg-demo-api-key`. Pro calls `pro-api.coingecko.com` with `x-cg-pro-api-key`. |
+| `SOLANA_RPC_URL` | Server-only mainnet RPC, used to read the mint account and for the read-only wallet scan. The mint read falls back to the public mainnet-beta endpoint when blank. The wallet scan reports that it is unset and reads nothing. |
+| `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL` | Browser devnet RPC for the optional memo. Falls back to the public devnet endpoint. It is exposed to the browser, so do not put a secret or a keyed URL here. |
 | `JUPITER_API_KEY` | Optional. Sent as `x-api-key` when set. |
-| `DEMO_MODE` | `1` uses the recorded sample and makes no external calls |
+| `DEMO_MODE` | `1` uses the recorded sample and makes no external calls. Blank or `0` uses live data. |
 
 ## Demo mode
 
@@ -82,15 +88,15 @@ Risk labels are Low, Moderate, Elevated, or High. The overall label is the highe
 
 ## Screenshots
 
-Demo mode, phone width.
+Live data, phone width, captured on 5 December 2026. Every figure is a point-in-time quote or reading from that moment, not a current price or a guarantee of execution.
 
-![Discover, with search and sample trending pools](docs/screenshots/discover.png)
+![Discover, with search, trending Solana pools and links to the wallet scan and the liquidity contrast](docs/screenshots/discover.png)
 
-![Risk, with pool liquidity and separate dimensions](docs/screenshots/risk.png)
+![Risk, with the exit capacity headline at your size and tolerance and the sell stress test](docs/screenshots/risk.png)
 
-![Exit simulator, with the 1x to 10x quote ladder](docs/screenshots/exit.png)
+![Exit simulator, with the total exit cost ring, the 1x to 10x size picker and the binding reading](docs/screenshots/exit.png)
 
-![Position planner, with the maximum defensible size and the working](docs/screenshots/plan.png)
+![Compare, selling the same US$1,000 of Bonk and ATLAS through live Jupiter quotes](docs/screenshots/compare.png)
 
 ## Licence
 
