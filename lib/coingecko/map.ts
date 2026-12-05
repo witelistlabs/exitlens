@@ -36,7 +36,17 @@ export type MappedPool = {
   quoteAddress: string | null;
   quoteSymbol: string | null;
   quotePriceUsd: number | null;
+  /** Base token price change over 24h in percent, as returned. */
+  priceChange24hPercent: number | null;
+  fdvUsd: number | null;
+  marketCapUsd: number | null;
 };
+
+/** CoinGecko serves a placeholder when a token has no image. Treat that as no image. */
+export function usableImageUrl(value: string | null): string | null {
+  if (!value || !/^https:\/\//.test(value) || /missing(_|\.|\/)/i.test(value)) return null;
+  return value;
+}
 
 function includedIndex(payload: unknown): Map<string, Json> {
   const map = new Map<string, Json>();
@@ -67,7 +77,7 @@ function tokenFields(index: Map<string, Json>, id: string | null) {
     symbol: asString(attrs?.symbol),
     name: asString(attrs?.name),
     decimals: asNumber(attrs?.decimals),
-    image: asString(attrs?.image_url),
+    image: usableImageUrl(asString(attrs?.image_url)),
   };
 }
 
@@ -107,6 +117,9 @@ export function mapPools(payload: unknown): MappedPool[] {
       quoteAddress: quote.address,
       quoteSymbol: quote.symbol,
       quotePriceUsd: asNumber(attrs?.quote_token_price_usd),
+      priceChange24hPercent: asNumber(asRecord(attrs?.price_change_percentage)?.h24),
+      fdvUsd: asNumber(attrs?.fdv_usd),
+      marketCapUsd: asNumber(attrs?.market_cap_usd),
     });
   }
   return pools;
@@ -133,7 +146,7 @@ export function mapTokenCore(payload: unknown): {
     name: asString(attrs.name),
     symbol: asString(attrs.symbol),
     decimals: asNumber(attrs.decimals),
-    imageUrl: asString(attrs.image_url),
+    imageUrl: usableImageUrl(asString(attrs.image_url)),
     coingeckoCoinId: asString(attrs.coingecko_coin_id),
     priceUsd: asNumber(attrs.price_usd),
     fdvUsd: asNumber(attrs.fdv_usd),
@@ -168,7 +181,7 @@ export function mapTokenInfo(payload: unknown): {
     decimals: asNumber(attrs.decimals),
     name: asString(attrs.name),
     symbol: asString(attrs.symbol),
-    imageUrl: asString(attrs.image_url),
+    imageUrl: usableImageUrl(asString(attrs.image_url)),
     coingeckoCoinId: asString(attrs.coingecko_coin_id),
   };
 }

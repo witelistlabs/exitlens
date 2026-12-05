@@ -194,6 +194,10 @@ export async function searchMarkets(query: string): Promise<{ demo: boolean; fet
         liquidityBand: liquidityDepthCategory(pool.liquidityUsd),
         poolCount: 1,
         demo: false,
+        imageUrl: pool.baseImage,
+        priceChange24hPercent: pool.priceChange24hPercent,
+        fdvUsd: pool.fdvUsd,
+        marketCapUsd: pool.marketCapUsd,
         bestLiquidity: pool.liquidityUsd ?? -1,
       });
       continue;
@@ -209,7 +213,11 @@ export async function searchMarkets(query: string): Promise<{ demo: boolean; fet
       existing.priceUsd = pool.basePriceUsd ?? existing.priceUsd;
       existing.volume24hUsd = pool.volume24hUsd;
       existing.ageDays = ageDays(pool.createdAt, nowMs);
+      existing.priceChange24hPercent = pool.priceChange24hPercent;
+      existing.fdvUsd = pool.fdvUsd ?? existing.fdvUsd;
+      existing.marketCapUsd = pool.marketCapUsd ?? existing.marketCapUsd;
     }
+    existing.imageUrl = existing.imageUrl ?? pool.baseImage;
     existing.liquidityBand = liquidityDepthCategory(existing.liquidityUsd);
   }
   return {
@@ -229,6 +237,10 @@ export async function searchMarkets(query: string): Promise<{ demo: boolean; fet
       liquidityBand: row.liquidityBand,
       poolCount: row.poolCount,
       demo: row.demo,
+      imageUrl: row.imageUrl ?? null,
+      priceChange24hPercent: row.priceChange24hPercent ?? null,
+      fdvUsd: row.fdvUsd ?? null,
+      marketCapUsd: row.marketCapUsd ?? null,
     })),
     message: grouped.size === 0 ? "No Solana token matched that search." : null,
   };
@@ -262,6 +274,10 @@ export async function trendingMarkets(): Promise<{ demo: boolean; fetchedAt: str
         liquidityBand: liquidityDepthCategory(pool.liquidityUsd),
         poolCount: null,
         demo: false,
+        imageUrl: pool.baseImage,
+        priceChange24hPercent: pool.priceChange24hPercent,
+        fdvUsd: pool.fdvUsd,
+        marketCapUsd: pool.marketCapUsd,
       },
     ];
   });

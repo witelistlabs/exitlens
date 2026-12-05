@@ -78,6 +78,24 @@ export function formatUsdCompact(value: number | null | undefined): string {
   return formatUsd(value);
 }
 
+/** Short money for dense tables: US$34.2K, US$1.21M, US$2.4B. Under US$1,000 it falls back to formatUsd. */
+export function formatUsdShort(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "n/a";
+  const abs = Math.abs(value);
+  if (abs < 1000) return formatUsd(value);
+  const sign = value < 0 ? "-" : "";
+  const units: [number, string][] = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  for (const [size, suffix] of units) {
+    if (abs >= size) {
+      const scaled = abs / size;
+      const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+      const text = Number(scaled.toFixed(digits)).toString();
+      return `${sign}US$${text}${suffix}`;
+    }
+  }
+  return formatUsd(value);
+}
+
 export function formatPct(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
   return `${formatNumber(value, digits)}%`;
