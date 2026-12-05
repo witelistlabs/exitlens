@@ -1,6 +1,7 @@
 import { formatBps, formatPct, formatPrecise, formatUsd, formatUsdCompact } from "@/lib/format";
 import { Skeleton } from "@/components/ui";
 import type { Candle, QuoteRung } from "@/lib/types";
+import type { RingSegment } from "@/lib/calc/costs";
 
 const INK = "#E7EBEF";
 const MUTED = "#8190A3";
@@ -48,49 +49,79 @@ export function CloseChart({ candles }: { candles: Candle[] }) {
   );
 }
 
+export const SEGMENT_STYLE: Record<RingSegment["id"], { label: string; colour: string; past: string }> = {
+  impact: { label: "Jupiter price impact", colour: "#E7EBEF", past: "#E5A84B" },
+  fee: { label: "Quote fee", colour: "#8190A3", past: "#B9884A" },
+  gap: { label: "Rest of the gap to the reference", colour: "#4A5563", past: "#7A6140" },
+};
+
 /**
- * Ring for the binding reading against tolerance. The arc fills with the share of tolerance
- * used. Past tolerance, the arc is full and the label says so, so colour is not the only signal.
+ * Multi-segment donut for the binding reading against tolerance. Segments add up to the
+ * binding reading. The muted remainder runs up to the tolerance. Past tolerance the ring
+ * and the label turn amber and the label says so, so colour is never the only signal.
  */
-export function CostRing({ bindingBps, toleranceBps, pending, size = 188 }: { bindingBps: number | null; toleranceBps: number; pending?: boolean; size?: number }) {
-  const stroke = 14;
-  const radius = (size - stroke) / 2;
+export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 196 }: { segments: RingSegment[]; bindingBps: number | null; toleranceBps: number; pending?: boolean; size?: number }) {
+  const stroke = Math.round(size * 0.1);
+  const radius = (size - stroke) / 2 - 2;
   const circumference = 2 * Math.PI * radius;
+  const centre = size / 2;
   const past = bindingBps != null && bindingBps > toleranceBps;
-  const share = bindingBps == null ? 0 : toleranceBps > 0 ? Math.min(1, Math.max(0, bindingBps / toleranceBps)) : bindingBps > 0 ? 1 : 0;
-  const colour = past ? WARN : ACCENT;
-  const ticks = Array.from({ length: 40 }, (_, index) => index);
+  const scale = Math.max(toleranceBps, bindingBps ?? 0, 1);
+  const gap = segments.length > 1 ? 2.5 : 0;
+  let offset = 0;
+  const arcs = segments.map((segment) => {
+    const length = (segment.bps / scale) * circumference;
+    const arc = { segment, start: offset, length };
+    offset += length;
+    return arc;
+  });
+  const used = offset;
+  const tolAngle = (Math.min(toleranceBps, scale) / scale) * 360 - 90;
+  const tolRad = (tolAngle * Math.PI) / 180;
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={bindingBps == null ? "Binding reading unavailable" : `${formatBps(bindingBps)} of ${formatBps(toleranceBps)} tolerance`}>
-        {ticks.map((index) => {
-          const angle = (index / ticks.length) * Math.PI * 2 - Math.PI / 2;
-          const inner = radius - stroke / 2 - 8;
-          const outer = inner - 3;
-          return (
-            <line
-              key={index}
-              x1={size / 2 + Math.cos(angle) * inner}
-              y1={size / 2 + Math.sin(angle) * inner}
-              x2={size / 2 + Math.cos(angle) * outer}
-              y2={size / 2 + Math.sin(angle) * outer}
-              stroke={LINE}
-              strokeWidth="1.5"
-            />
-          );
-        })}
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={LINE} strokeWidth={stroke} />
-        {!pending && bindingBps != null ? (
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={bindingBps == null ? "Binding reading unavailable" : `${formatBps(bindingBps)} of ${formatBps(toleranceBps)} tolerance${past ? ", past tolerance" : ""}`}>
+        <circle cx={centre} cy={centre} r={radius} fill="none" stroke={LINE} strokeWidth={stroke} />
+        {!pending && toleranceBps > 0 && used < (Math.min(toleranceBps, scale) / scale) * circumference ? (
           <circle
-            cx={size / 2}
-            cy={size / 2}
+            cx={centre}
+            cy={centre}
             r={radius}
             fill="none"
-            stroke={colour}
+            stroke="#2E3640"
             strokeWidth={stroke}
-            strokeLinecap={share >= 1 ? "butt" : "round"}
-            strokeDasharray={`${Math.max(share * circumference, share > 0 ? 0.01 : 0)} ${circumference}`}
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            strokeDasharray={`${(Math.min(toleranceBps, scale) / scale) * circumference - used} ${circumference}`}
+            strokeDashoffset={-used}
+            transform={`rotate(-90 ${centre} ${centre})`}
+          />
+        ) : null}
+        {!pending
+          ? arcs.map(({ segment, start, length }) => (
+              <circle
+                key={segment.id}
+                cx={centre}
+                cy={centre}
+                r={radius}
+                fill="none"
+                stroke={past ? SEGMENT_STYLE[segment.id].past : SEGMENT_STYLE[segment.id].colour}
+                strokeWidth={stroke}
+                strokeDasharray={`${Math.max(length - gap, 0.5)} ${circumference}`}
+                strokeDashoffset={-start}
+                transform={`rotate(-90 ${centre} ${centre})`}
+              >
+                <title>{`${SEGMENT_STYLE[segment.id].label}: ${formatBps(segment.bps)}`}</title>
+              </circle>
+            ))
+          : null}
+        {!pending && toleranceBps > 0 ? (
+          <line
+            x1={centre + Math.cos(tolRad) * (radius - stroke / 2 - 4)}
+            y1={centre + Math.sin(tolRad) * (radius - stroke / 2 - 4)}
+            x2={centre + Math.cos(tolRad) * (radius + stroke / 2 + 2)}
+            y2={centre + Math.sin(tolRad) * (radius + stroke / 2 + 2)}
+            stroke={past ? WARN : INK}
+            strokeWidth="2"
+            strokeLinecap="round"
           />
         ) : null}
       </svg>
@@ -99,9 +130,14 @@ export function CostRing({ bindingBps, toleranceBps, pending, size = 188 }: { bi
           <Skeleton className="h-8 w-24" />
         ) : (
           <>
-            <span className="num text-[34px] font-semibold leading-none tracking-[-0.02em] text-ink">{bindingBps == null ? "n/a" : formatBps(bindingBps).replace(" bps", "")}</span>
-            <span className="mt-1 text-xs text-muted">bps binding</span>
-            <span className="num mt-2 text-[11px] text-muted">of {formatBps(toleranceBps)} tolerance</span>
+            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted">Total</span>
+            <span className={`num mt-0.5 font-semibold leading-none tracking-[-0.02em] ${past ? "text-warn" : "text-ink"}`} style={{ fontSize: size * 0.18 }}>
+              {bindingBps == null ? "n/a" : formatBps(Math.max(bindingBps, 0)).replace(" bps", "")}
+            </span>
+            <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">bps</span>
+            <span className={`num mt-1.5 text-[11px] ${past ? "font-medium text-warn" : "text-muted"}`}>
+              {past ? "▲ Past tolerance" : `of ${formatBps(toleranceBps)} tolerance`}
+            </span>
           </>
         )}
       </div>

@@ -68,11 +68,11 @@ export function CategoryText({ category }: { category: Category | null }) {
   return <span className={`num font-medium ${categoryTone(category).text}`}>{label}</span>;
 }
 
-export function CategoryPill({ category, prefix }: { category: Category | null; prefix?: string }) {
+export function CategoryPill({ category, prefix, compact = false }: { category: Category | null; prefix?: string; compact?: boolean }) {
   const label = category ? CATEGORY_LABEL[category] : "Unavailable";
   const tone = categoryTone(category);
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border ${tone.border} bg-bg px-2 py-1 text-xs font-medium ${tone.text}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border ${tone.border} bg-bg font-medium ${tone.text} ${compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-1 text-xs"}`}>
       <LevelSteps category={category} />
       {prefix ? <span className="text-muted">{prefix}</span> : null}
       {label}
@@ -151,14 +151,7 @@ export function Stat({ label, value, sub, className = "" }: { label: string; val
   );
 }
 
-export function TokenAvatar({ symbol, size = 32 }: { symbol: string | null | undefined; size?: number }) {
-  const letter = (symbol || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 1).toUpperCase() || "?";
-  return (
-    <span className="inline-flex shrink-0 items-center justify-center rounded-full border border-line bg-elevated font-semibold text-ink" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
-      {letter}
-    </span>
-  );
-}
+export { TokenAvatar } from "@/components/TokenAvatar";
 
 export function Attribution() {
   return (
