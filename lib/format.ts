@@ -115,3 +115,11 @@ export function shortMint(mint: string): string {
   if (mint.length <= 10) return mint;
   return `${mint.slice(0, 4)}…${mint.slice(-4)}`;
 }
+
+/** Basis points with tabular-friendly rounding: one decimal under 10 bps, whole numbers above. */
+export function formatBps(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "Unavailable";
+  const rounded = Math.abs(value) < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+  const text = rounded.toLocaleString("en-GB", { maximumFractionDigits: 1 });
+  return `${Object.is(rounded, -0) ? "0" : text} bps`;
+}

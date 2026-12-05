@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact } from "@/lib/format";
+import { formatBps, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact } from "@/lib/format";
 
 describe("number formatting", () => {
   it("keeps Bonk-scale prices exact instead of rounding them to 0.000002", () => {
@@ -42,5 +42,19 @@ describe("number formatting", () => {
     expect(formatUsd(0)).toBe("US$0.00");
     expect(formatUsdCompact(10_000)).toBe("US$10,000");
     expect(formatUsdCompact(2_500.5)).toBe("US$2,500.50");
+  });
+});
+
+describe("formatBps", () => {
+  it("rounds to one decimal under 10 bps and whole numbers above", () => {
+    expect(formatBps(4.26)).toBe("4.3 bps");
+    expect(formatBps(62.4)).toBe("62 bps");
+    expect(formatBps(1234.6)).toBe("1,235 bps");
+    expect(formatBps(-3.04)).toBe("-3 bps");
+    expect(formatBps(-0.01)).toBe("0 bps");
+  });
+  it("says unavailable for missing values", () => {
+    expect(formatBps(null)).toBe("Unavailable");
+    expect(formatBps(Number.NaN)).toBe("Unavailable");
   });
 });
