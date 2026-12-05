@@ -83,6 +83,12 @@ export type MarketRow = {
   liquidityBand: Category | null;
   poolCount: number | null;
   demo: boolean;
+  /** Token image from CoinGecko, only when the API returned a real one. */
+  imageUrl?: string | null;
+  /** Base token price change over 24h in percent, as returned by CoinGecko. */
+  priceChange24hPercent?: number | null;
+  fdvUsd?: number | null;
+  marketCapUsd?: number | null;
 };
 
 export type QuoteRung = {

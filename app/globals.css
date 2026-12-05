@@ -29,6 +29,10 @@ body {
   line-height: 1.45;
 }
 
+input[type="range"] {
+  accent-color: #b8f36b;
+}
+
 .num {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
@@ -41,24 +45,35 @@ body {
 
 .wallet-adapter-button {
   height: 36px !important;
-  border-radius: 2px !important;
-  background: #b8f36b !important;
-  color: #0b0d10 !important;
+  border-radius: 6px !important;
+  white-space: nowrap !important;
+  background: transparent !important;
+  border: 1px solid #252c35 !important;
+  color: #e7ebef !important;
   font-family: inherit !important;
   font-size: 13px !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
   line-height: 1 !important;
 }
 
-.wallet-adapter-button:hover {
-  background: #c8f58a !important;
+@media (max-width: 480px) {
+  .wallet-adapter-button {
+    height: 32px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+  }
+}
+
+.wallet-adapter-button:not([disabled]):hover {
+  background: #1b2028 !important;
+  border-color: #323b46 !important;
 }
 
 .wallet-adapter-modal-wrapper {
   background: #15191f !important;
   color: #e7ebef !important;
   border: 1px solid #252c35 !important;
-  border-radius: 2px !important;
+  border-radius: 8px !important;
 }
 
 .wallet-adapter-modal-title {
