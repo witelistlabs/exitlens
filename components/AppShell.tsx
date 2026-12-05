@@ -9,7 +9,7 @@ import { LogoMark, Wordmark } from "@/components/Logo";
 import { useToken } from "@/components/state";
 import { maskOffensive } from "@/lib/moderation";
 
-type IconName = "discover" | "risk" | "exit" | "plan" | "journal";
+type IconName = "discover" | "risk" | "exit" | "plan" | "wallet" | "journal";
 
 function NavIcon({ name }: { name: IconName }) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -36,6 +36,12 @@ function NavIcon({ name }: { name: IconName }) {
           <rect x="3.5" y="3.5" width="13" height="13" rx="2" {...common} />
           <path d="M7 10h6M10 7v6" {...common} />
         </>
+      ) : name === "wallet" ? (
+        <>
+          <path d="M3.5 6.5h13v9.5h-13z" {...common} />
+          <path d="M3.5 6.5 13 3.5v3" {...common} />
+          <circle cx="13.2" cy="11.2" r="1" fill="currentColor" />
+        </>
       ) : (
         <>
           <path d="M5 3.5h8.5L16 6v10.5H5z" {...common} />
@@ -51,11 +57,12 @@ const NAV: Array<{ href: string; label: string; short: string; icon: IconName }>
   { href: "/risk", label: "Risk", short: "Risk", icon: "risk" },
   { href: "/exit", label: "Exit Simulator", short: "Exit", icon: "exit" },
   { href: "/plan", label: "Position Planner", short: "Plan", icon: "plan" },
+  { href: "/wallet", label: "Wallet scan", short: "Wallet", icon: "wallet" },
   { href: "/journal", label: "Journal", short: "Journal", icon: "journal" },
 ];
 
 function hrefFor(path: string, mint: string | null) {
-  if (!mint || path === "/") return path;
+  if (!mint || path === "/" || path === "/wallet") return path;
   return `${path}?mint=${encodeURIComponent(mint)}`;
 }
 
@@ -138,7 +145,7 @@ export function AppShell({ children, serverDemo }: { children: React.ReactNode; 
           </div>
         </main>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-bg-2 pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Main">
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-line bg-bg-2 pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Main">
         {NAV.map((item) => {
           const active = pathname === item.href;
           return (
