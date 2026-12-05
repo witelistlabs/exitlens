@@ -172,7 +172,7 @@ export function PlanView() {
       <PageHeader
         eyebrow="Position planner"
         title="Maximum defensible position size"
-        description={<p className="max-w-xl">Long spot check. Slippage tolerance is shared with the exit simulator. The execution cost assumption is yours. When a 1x sell quote is loaded, that field starts from its adverse price impact.</p>}
+        description={<p className="max-w-xl">Long spot check, capped by the exit liquidity limit.</p>}
         right={
           <>
             <Kind kind="simulated" />
@@ -183,41 +183,45 @@ export function PlanView() {
       {tokenLoading && !detail ? <Skeleton className="h-6 w-64" /> : null}
       {!detail && !tokenLoading ? <p className="text-sm text-muted">Choose a token on Discover so the exit limit can be applied. <Link className="text-accent" href="/">Discover</Link></p> : null}
       <div className="grid items-start gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
-        <Panel>
-          <PanelHead eyebrow="Inputs" title={symbol ? `Plan for ${symbol}` : "Your plan"} />
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
-            <Field label="Account equity, USD"><input className={inputClass} inputMode="decimal" value={draft.equityUsd} onChange={(event) => update("equityUsd", event.target.value)} /></Field>
-            <Field label="Risk percent"><input className={inputClass} inputMode="decimal" value={draft.riskPercent} onChange={(event) => update("riskPercent", event.target.value)} /></Field>
-            <Field label="Entry, USD"><input className={inputClass} inputMode="decimal" value={entryValue} onChange={(event) => update("entryPriceUsd", event.target.value)} /></Field>
-            <Field label="Stop, USD"><input className={inputClass} inputMode="decimal" value={draft.stopPriceUsd} onChange={(event) => update("stopPriceUsd", event.target.value)} /></Field>
-            <div className="col-span-2 lg:col-span-1"><Field label="Take profit, USD (optional)" hint="Only used for reward to risk. It does not change the size.">
-              <input className={inputClass} inputMode="decimal" value={draft.takeProfitUsd ?? ""} placeholder="Optional" onChange={(event) => update("takeProfitUsd", event.target.value)} />
-            </Field></div>
-            <div className="col-span-2 lg:col-span-1"><Field label="Execution cost assumption, percent"><input className={inputClass} inputMode="decimal" value={costValue} onChange={(event) => update("executionCostPercent", event.target.value)} /></Field></div>
-            <div className="col-span-2 lg:col-span-1"><Field label="Slippage tolerance, percent" hint={<>Change slippage tolerance on the <Link className="text-accent" href={activeMint ? `/exit?mint=${encodeURIComponent(activeMint)}` : "/exit"}>exit simulator</Link>. It is {formatPct(tolerancePercent)} now.</>}>
-              <p className="num rounded-md border border-line bg-bg-2 px-3 py-2.5 text-[15px] text-muted">{tolerancePercent}</p>
-            </Field></div>
-          </div>
-        </Panel>
-        <div className="min-w-0 space-y-4">
-          <Panel className="relative overflow-hidden">
-            <span className="absolute inset-y-0 left-0 w-[3px] bg-accent" aria-hidden="true" />
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <Eyebrow>Maximum defensible position size</Eyebrow>
-              {result.ok && result.capped ? <span className="rounded border border-warn/50 px-1.5 py-0.5 text-[11px] font-medium text-warn">▲ Capped by exit liquidity</span> : null}
-            </div>
-            <p className="num mt-3 break-all text-[40px] font-semibold leading-none tracking-[-0.02em] text-accent sm:text-[52px]">{result.ok ? formatUsd(result.finalNotionalUsd) : "Unavailable"}</p>
-            <p className="num mt-3 text-sm text-muted">{result.ok ? `${formatPrecise(result.finalTokens)} tokens at the entry${exitLimitPending ? ". Provisional until the exit quotes arrive." : ""}` : result.reason}</p>
-            {result.ok ? (
-              <div className="mt-5">
-                <div className="mb-1.5 flex justify-between text-xs text-muted">
-                  <span>Size from the risk budget {formatUsd(result.maxNotionalUsd)}</span>
-                  <span>Exit limit {result.exitLimitUsd == null ? (exitLimitPending ? "loading" : "Unavailable") : formatUsd(result.exitLimitUsd)}</span>
-                </div>
-                <Meter value={result.finalNotionalUsd} max={Math.max(result.maxNotionalUsd, result.exitLimitUsd ?? 0)} tone="bg-accent" marker={result.exitLimitUsd} className="h-2" />
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+            <Panel className="relative overflow-hidden">
+              <span className="absolute inset-y-0 left-0 w-[3px] bg-accent" aria-hidden="true" />
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <Eyebrow>Maximum defensible position size</Eyebrow>
+                {result.ok && result.capped ? <span className="rounded border border-warn/50 px-1.5 py-0.5 text-[11px] font-medium text-warn">▲ Capped by exit liquidity</span> : null}
               </div>
-            ) : null}
+              <p className="num mt-3 break-all text-[40px] font-semibold leading-none tracking-[-0.02em] text-accent sm:text-[52px]">{result.ok ? formatUsd(result.finalNotionalUsd) : "Unavailable"}</p>
+              <p className="num mt-3 text-sm text-muted">{result.ok ? `${formatPrecise(result.finalTokens)} tokens at the entry${exitLimitPending ? ". Provisional until the exit quotes arrive." : ""}` : result.reason}</p>
+              {result.ok ? (
+                <div className="mt-5">
+                  <div className="mb-1.5 flex justify-between text-xs text-muted">
+                    <span>Size from the risk budget {formatUsd(result.maxNotionalUsd)}</span>
+                    <span>Exit limit {result.exitLimitUsd == null ? (exitLimitPending ? "loading" : "Unavailable") : formatUsd(result.exitLimitUsd)}</span>
+                  </div>
+                  <Meter value={result.finalNotionalUsd} max={Math.max(result.maxNotionalUsd, result.exitLimitUsd ?? 0)} tone="bg-accent" marker={result.exitLimitUsd} className="h-2" />
+                </div>
+              ) : null}
+            </Panel>
+        </div>
+        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <Panel>
+            <PanelHead eyebrow="Inputs" title={symbol ? `Plan for ${symbol}` : "Your plan"} />
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
+              <Field label="Account equity, USD"><input className={inputClass} inputMode="decimal" value={draft.equityUsd} onChange={(event) => update("equityUsd", event.target.value)} /></Field>
+              <Field label="Risk percent"><input className={inputClass} inputMode="decimal" value={draft.riskPercent} onChange={(event) => update("riskPercent", event.target.value)} /></Field>
+              <Field label="Entry, USD"><input className={inputClass} inputMode="decimal" value={entryValue} onChange={(event) => update("entryPriceUsd", event.target.value)} /></Field>
+              <Field label="Stop, USD"><input className={inputClass} inputMode="decimal" value={draft.stopPriceUsd} onChange={(event) => update("stopPriceUsd", event.target.value)} /></Field>
+              <div className="col-span-2 lg:col-span-1"><Field label="Take profit, USD (optional)" hint="Only used for reward to risk. It does not change the size.">
+                <input className={inputClass} inputMode="decimal" value={draft.takeProfitUsd ?? ""} placeholder="Optional" onChange={(event) => update("takeProfitUsd", event.target.value)} />
+              </Field></div>
+              <div className="col-span-2 lg:col-span-1"><Field label="Execution cost assumption, percent" hint="Your assumption. It starts from the 1x sell quote’s price impact when one is loaded. Slippage tolerance is shared with the exit simulator."><input className={inputClass} inputMode="decimal" value={costValue} onChange={(event) => update("executionCostPercent", event.target.value)} /></Field></div>
+              <div className="col-span-2 lg:col-span-1"><Field label="Slippage tolerance, percent" hint={<>Change slippage tolerance on the <Link className="text-accent" href={activeMint ? `/exit?mint=${encodeURIComponent(activeMint)}` : "/exit"}>exit simulator</Link>. It is {formatPct(tolerancePercent)} now.</>}>
+                <p className="num rounded-md border border-line bg-bg-2 px-3 py-2.5 text-[15px] text-muted">{tolerancePercent}</p>
+              </Field></div>
+            </div>
           </Panel>
+        </div>
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2">
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Tile label="Loss at the stop" value={lossPercent == null ? "Unavailable" : formatPct(lossPercent)} sub={result.ok ? `of equity, ${formatUsd(result.finalTokens * result.lossPerTokenUsd)} including exit costs` : undefined} />
             <Tile

@@ -99,13 +99,13 @@ export function ExitCapacity({
 
   return (
     <Panel className="relative h-full overflow-hidden">
-      <span className={`absolute inset-y-0 left-0 w-[3px] ${mark ? "bg-accent" : EDGE[tone]}`} aria-hidden="true" />
+      <span className={`absolute inset-y-0 left-0 w-[3px] ${mark ? "bg-ink/60" : EDGE[tone]}`} aria-hidden="true" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <Eyebrow>Exit capacity at your size and tolerance</Eyebrow>
         <Kind kind={sample ? "sample" : "live_executable"} />
       </div>
       <p className={`num mt-3 flex items-start gap-3 text-[22px] font-semibold leading-tight tracking-[-0.01em] sm:text-[26px] ${tone}`}>
-        <span className={`mt-1 text-base ${mark ? "text-accent" : ""}`} aria-hidden="true">{mark ? "●" : GLYPH[tone]}</span>
+        <span className={`mt-1 text-base ${mark ? "text-muted" : ""}`} aria-hidden="true">{mark ? "●" : GLYPH[tone]}</span>
         <span>{headline}</span>
       </p>
       <div className="mt-3 space-y-1.5 sm:pl-7">

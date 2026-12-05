@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { buildExecutionDimension } from "@/lib/calc/dimensions";
 import { highestCategory, holderCategory, OVERALL_RULE, topShareCategory } from "@/lib/calc/categories";
-import { formatPct, formatUsd, formatUsdCompact, shortMint } from "@/lib/format";
+import { formatPct, formatUsd, formatUsdCompact, formatUsdShort, shortMint } from "@/lib/format";
 import { maskOffensive } from "@/lib/moderation";
 import { CloseChart } from "@/components/Charts";
 import { ExitCapacity } from "@/components/ExitCapacity";
@@ -66,7 +66,7 @@ export function RiskView() {
         eyebrow="Risk"
         title={
           <span className="flex items-center gap-3">
-            <TokenAvatar symbol={symbol} size={36} />
+            <TokenAvatar symbol={symbol} imageUrl={detail.imageUrl} size={36} />
             <span className="min-w-0">
               {symbol} <span className="font-normal text-muted">· {maskOffensive(detail.name) || "Name unavailable"}</span>
             </span>
@@ -111,16 +111,20 @@ export function RiskView() {
                   : "No reference price was returned."}
           </p>
         </Kpi>
-        <Kpi label="Listed liquidity" value={formatUsdCompact(detail.concentration.totalUsd)} kind={detail.demo ? "sample" : "observed"}>
+        <Kpi label="Listed liquidity" value={formatUsdCompact(detail.concentration.totalUsd == null ? null : Math.round(detail.concentration.totalUsd))} kind={detail.demo ? "sample" : "observed"}>
           <Meter value={topShare == null ? null : topShare * 100} max={100} tone={categoryTone(topShareCategory(topShare)).bar} className="h-1.5" label="Largest pool share" />
           <p className="num mt-2 text-xs text-muted">Largest pool {topShare == null ? "Unavailable" : formatPct(topShare * 100, 1)} of {detail.concentration.poolCount} {detail.concentration.poolCount === 1 ? "pool" : "pools"}</p>
         </Kpi>
-        <Kpi label="24h volume" value={formatUsdCompact(detail.volume24hUsd)} kind={detail.demo ? "sample" : "observed"}>
-          <p className="num text-xs leading-5 text-muted">Token reserve across pools {formatUsd(detail.totalReserveUsd)}. That reserve is the token side, separate from full pool liquidity.</p>
+        <Kpi label="24h volume" value={formatUsdCompact(detail.volume24hUsd == null ? null : Math.round(detail.volume24hUsd))} kind={detail.demo ? "sample" : "observed"}>
+          <div className="h-1.5" aria-hidden="true" />
+          <p className="num mt-2 truncate text-xs text-muted" title={`Token reserve across pools ${formatUsd(detail.totalReserveUsd)}. That reserve is the token side, separate from full pool liquidity.`}>
+            Token-side reserve {formatUsdShort(detail.totalReserveUsd)}
+          </p>
+          <p className="mt-0.5 truncate text-[11px] text-muted">The token side only, not full pool liquidity.</p>
         </Kpi>
         <Kpi label="Top 10 holders" value={top10 == null ? "Unavailable" : formatPct(top10, 1)} kind={detail.demo ? "sample" : top10 == null ? "unavailable" : "observed"}>
           <Meter value={top10} max={100} tone={categoryTone(holderCategory(top10)).bar} className="h-1.5" label="Top 10 holder share" />
-          <p className="num mt-2 text-xs text-muted">FDV {detail.demo ? "recorded" : "on-chain"} {formatUsdCompact(detail.fdvOnchainUsd)} · coin {formatUsdCompact(detail.fdvCoinUsd)}</p>
+          <p className="num mt-2 truncate text-xs text-muted">FDV {detail.demo ? "recorded" : "on-chain"} {formatUsdShort(detail.fdvOnchainUsd)} · coin {formatUsdShort(detail.fdvCoinUsd)}</p>
         </Kpi>
       </div>
       <Panel flush>

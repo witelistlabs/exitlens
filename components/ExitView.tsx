@@ -5,13 +5,13 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { exitLiquidityLimit } from "@/lib/calc/exit-cap";
 import { pastTolerance } from "@/lib/calc/tolerance";
-import { sellCostReading, toBps } from "@/lib/calc/costs";
+import { ringSegments, sellCostReading, toBps } from "@/lib/calc/costs";
 import { formatBps, formatPct, formatPrecise, formatQuoteTime, formatUsd, formatUsdCompact, shortMint } from "@/lib/format";
 import { maskOffensive } from "@/lib/moderation";
 import { settledExitRungs, type RungState } from "@/lib/quotes/rungs";
-import { CostRing, SizeChart, tokensText } from "@/components/Charts";
+import { CostRing, SEGMENT_STYLE, SizeChart, tokensText } from "@/components/Charts";
 import { usePageToken, useQuotes } from "@/components/state";
-import { Eyebrow, Field, ghostButtonClass, inputClass, Kind, Meter, PageHeader, Panel, PanelHead, Skeleton, Timestamp, TokenAvatar } from "@/components/ui";
+import { Eyebrow, Field, ghostButtonClass, inputClass, Kind, Meter, Panel, PanelHead, Skeleton, Timestamp, TokenAvatar } from "@/components/ui";
 import type { QuoteRung, TokenDetail } from "@/lib/types";
 
 const SIZE_PRESETS = [500, 1000, 5000, 10000];
@@ -64,23 +64,21 @@ export function ExitView() {
   const current = rungs.find((rung) => rung.multiple === selected) ?? rungs[0];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Exit simulator"
-        title={
-          <span className="flex items-center gap-3">
-            <TokenAvatar symbol={symbol} size={36} />
-            <span>{symbol} to USDC exit</span>
-          </span>
-        }
-        description={<p className="max-w-xl">Quotes are point-in-time estimates. Each size is quoted on its own and fills in as it arrives. The chart only connects quoted sizes. It does not fill in a guarantee.</p>}
-        right={
-          <>
-            <Kind kind={sample ? "sample" : "live_executable"} />
-            {ladder ? <Timestamp at={ladder.fetchedAt} prefix="Quote time" /> : <Skeleton className="h-4 w-40" />}
-          </>
-        }
-      />
+    <div className="space-y-4 sm:space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <TokenAvatar symbol={symbol} imageUrl={detail.imageUrl} size={34} />
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Exit simulator</p>
+            <h1 className="truncate text-xl font-semibold tracking-[-0.01em] sm:text-2xl">{symbol} to USDC exit</h1>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Kind kind={sample ? "sample" : "live_executable"} />
+          {ladder ? <Timestamp at={ladder.fetchedAt} prefix="Quoted" /> : <Skeleton className="h-4 w-36" />}
+        </div>
+        <p className="w-full text-[13px] leading-5 text-muted">Point-in-time quotes, each size on its own. Not a guarantee of execution.</p>
+      </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -147,6 +145,12 @@ export function ExitView() {
   );
 }
 
+/** A ring segment's bps; when the segment holds less than the raw reading, show both. */
+function ringValue(segmentBps: number, rawBps: number | null): string {
+  if (rawBps != null && rawBps > segmentBps + 0.5) return `${formatBps(segmentBps).replace(/ bps$/, "")} of ${formatBps(rawBps)}`;
+  return formatBps(segmentBps);
+}
+
 function Legend({ swatch, label }: { swatch: "bar" | "dash" | "square" | "dot" | "tolerance"; label: string }) {
   return (
     <span className="inline-flex items-center gap-2">
@@ -177,7 +181,7 @@ function StatusTag({ status, short }: { status: "inside" | "past" | "unavailable
   }
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs font-medium text-ink">
-      <span aria-hidden="true" className="text-accent">●</span>{short ? "Inside" : "Inside tolerance"}
+      <span aria-hidden="true" className="text-muted">●</span>{short ? "Inside" : "Inside tolerance"}
     </span>
   );
 }
@@ -199,7 +203,7 @@ function RungTabs({ rungs, selected, onSelect, tolerancePercent }: { rungs: Rung
             <span className={`block text-sm font-semibold ${active ? "text-ink" : "text-muted"}`}>{rung.multiple}x</span>
             <span className="num block text-[11px] text-muted">{formatUsdCompact(rung.sizeUsd)}</span>
             <span
-              className={`absolute right-2 top-2 h-1.5 w-1.5 rounded-full ${status === "past" ? "bg-warn" : status === "inside" ? "bg-accent" : status === "pending" ? "animate-pulse bg-line" : "bg-line"}`}
+              className={`absolute right-2 top-2 h-1.5 w-1.5 rounded-full ${status === "past" ? "bg-warn" : status === "inside" ? "bg-ink/50" : status === "pending" ? "animate-pulse bg-line" : "bg-line"}`}
               aria-hidden="true"
             />
           </button>
@@ -236,17 +240,18 @@ function CostPanel({
     adverseImpactPercent: sell?.adverseImpactPercent,
     feeBps: sell?.feeBps,
   });
+  const segments = ringSegments(reading);
   const status = pending ? "pending" : state?.status === "error" || !sell ? "unavailable" : statusOf(state.rung, tolerancePercent);
   const scale = Math.max(toleranceBps * 1.25, reading.slippageBps ?? 0, reading.impactBps ?? 0, reading.feeBps ?? 0, 1);
   const stateError = state?.status === "error" ? state.error : state?.status === "done" ? state.rung.sellError : null;
 
   return (
     <Panel flush>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
-        <div>
-          <Eyebrow>Exit cost at this size</Eyebrow>
-          <p className="num mt-1 text-[15px] font-medium">
-            Sell {state ? `${state.multiple}x · ${formatUsd(state.sizeUsd)}` : "size"} of {sell?.inputAmount != null ? `${tokensText(sell.inputAmount)} tokens` : "tokens"} for USDC
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+        <div className="min-w-0">
+          <Eyebrow>Total exit cost</Eyebrow>
+          <p className="num mt-0.5 truncate text-sm font-medium">
+            Sell {state ? `${state.multiple}x · ${formatUsdCompact(state.sizeUsd)}` : "size"}{sell?.inputAmount != null ? ` · ${tokensText(sell.inputAmount)} tokens` : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -254,9 +259,29 @@ function CostPanel({
           <Kind kind={sample ? "sample" : "live_executable"} />
         </div>
       </div>
-      <div className="grid gap-6 p-4 sm:p-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
-        <div className="flex justify-center md:block">
-          <CostRing bindingBps={reading.bindingBps} toleranceBps={toleranceBps} pending={pending} />
+      <div className="grid gap-4 p-4 sm:gap-6 sm:p-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
+        <div className="flex items-center justify-center gap-4 md:flex-col md:items-start">
+          <span className="sm:hidden"><CostRing segments={segments} bindingBps={reading.bindingBps} toleranceBps={toleranceBps} pending={pending} size={156} /></span>
+          <span className="hidden sm:block"><CostRing segments={segments} bindingBps={reading.bindingBps} toleranceBps={toleranceBps} pending={pending} size={204} /></span>
+          <ul className="space-y-1.5 text-[11px] text-muted md:w-[204px]">
+            {(["impact", "fee", "gap"] as const).map((id) => {
+              const item = segments.find((segment) => segment.id === id);
+              const past = reading.bindingBps != null && reading.bindingBps > toleranceBps;
+              return (
+                <li key={id} className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-sm" style={{ background: past ? SEGMENT_STYLE[id].past : SEGMENT_STYLE[id].colour }} aria-hidden="true" />
+                    {id === "gap" ? "Reference gap" : SEGMENT_STYLE[id].label.replace("Jupiter price ", "Price ")}
+                  </span>
+                  <span className="num text-ink">{pending ? "" : ringValue(item?.bps ?? 0, id === "impact" ? reading.impactBps : id === "fee" ? reading.feeBps : null)}</span>
+                </li>
+              );
+            })}
+            <li className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#2E3640]" aria-hidden="true" />Unused tolerance</span>
+              <span className="num text-ink">{pending || reading.bindingBps == null ? "" : formatBps(Math.max(toleranceBps - Math.max(reading.bindingBps, 0), 0))}</span>
+            </li>
+          </ul>
         </div>
         <div className="min-w-0 space-y-5">
           <RungTabs rungs={rungs} selected={selected} onSelect={onSelect} tolerancePercent={tolerancePercent} />
@@ -269,7 +294,7 @@ function CostPanel({
           ) : !sell ? (
             <p className="text-sm text-muted">{stateError || quoteError || "The sell quote for this size is unavailable."}</p>
           ) : (
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               <ComponentBar label="Slippage vs reference" value={reading.slippageBps} scale={scale} toleranceBps={toleranceBps} binding={reading.bindingBps === reading.slippageBps} />
               <ComponentBar label="Jupiter price impact" value={reading.impactBps} scale={scale} toleranceBps={toleranceBps} binding={reading.bindingBps === reading.impactBps && reading.impactBps !== reading.slippageBps} />
               <ComponentBar label="Quote fee" value={reading.feeBps} scale={scale} note="Shown as reported. It is not checked against tolerance." />
@@ -284,7 +309,7 @@ function CostPanel({
         <CellStat label="Minimum output" value={pending ? null : sell?.minimumOutput == null ? "Unavailable" : formatUsd(sell.minimumOutput)} />
       </dl>
       <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted sm:px-5">
-        The ring is the binding reading, the worse of slippage and price impact, against your {formatPct(tolerancePercent)} tolerance. {sample ? "Recorded sample quote, not live Jupiter output." : `Executable Jupiter quote at ${formatQuoteTime(sell?.fetchedAt ?? null)}, a point-in-time estimate, not a guarantee of execution.`}
+        The total is the binding reading, the worse of slippage and price impact, against your {formatPct(tolerancePercent)} tolerance. Segments split it into price impact, the quoted fee and the rest of the gap to the reference. When impact is the binding reading, the ring is impact alone. {sample ? "Recorded sample quote, not live Jupiter output." : `Executable Jupiter quote at ${formatQuoteTime(sell?.fetchedAt ?? null)}, a point-in-time estimate, not a guarantee of execution.`}
       </p>
     </Panel>
   );
@@ -301,7 +326,7 @@ function CellStat({ label, value }: { label: string; value: string | null }) {
 
 function ComponentBar({ label, value, scale, toleranceBps, binding, note }: { label: string; value: number | null; scale: number; toleranceBps?: number; binding?: boolean; note?: string }) {
   const past = toleranceBps != null && value != null && value > toleranceBps;
-  const tone = past ? "bg-warn" : binding ? "bg-accent" : "bg-ink/60";
+  const tone = past ? "bg-warn" : binding ? "bg-ink" : "bg-ink/60";
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
