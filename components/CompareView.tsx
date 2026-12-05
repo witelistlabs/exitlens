@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { COMPARE_DEEP, COMPARE_DEFAULT_USD, COMPARE_THIN, costMultiple } from "@/lib/compare";
-import { formatBps, formatNumber, formatPct, formatUsd, formatUsdCompact, formatUsdShort, shortMint } from "@/lib/format";
+import { COMPARE_DEEP, COMPARE_DEFAULT_USD, COMPARE_THIN, compareHeadline } from "@/lib/compare";
+import { formatBps, formatPct, formatUsd, formatUsdCompact, formatUsdShort, shortMint } from "@/lib/format";
 import { maskOffensive } from "@/lib/moderation";
 import { bagCost } from "@/lib/wallet/holdings";
 import type { QuoteParams } from "@/lib/quotes/rungs";
@@ -58,7 +58,6 @@ export function CompareView() {
   const thinQuote = useSellQuote(thinParams);
   const deepCost = deepParams && deepQuote.state?.status === "done" ? bagCost(sizeUsd, deepQuote.state.rung, tolerancePercent) : null;
   const thinCost = thinParams && thinQuote.state?.status === "done" ? bagCost(sizeUsd, thinQuote.state.rung, tolerancePercent) : null;
-  const multiple = costMultiple(deepCost?.reading.bindingBps ?? null, thinCost?.reading.bindingBps ?? null);
   const scale = Math.max(deepCost?.reading.bindingBps ?? 0, thinCost?.reading.bindingBps ?? 0, tolerancePercent * 100, 1);
   const demoBlocked = [deep?.error, thin?.error].some((error) => error && /demo mode/i.test(error));
   const thinSymbol = maskOffensive(thin?.detail?.symbol) || "the thin token";
@@ -88,10 +87,15 @@ export function CompareView() {
           <Panel>
             <Eyebrow>Result</Eyebrow>
             <p className="num mt-2 text-[20px] font-semibold leading-snug sm:text-[24px]">
-              {multiple != null
-                ? `Selling ${formatUsdCompact(sizeUsd)} of ${thinSymbol} costs ${formatNumber(multiple, multiple >= 10 ? 0 : 1)} times what it costs in Bonk.`
+              {deepCost?.reading.bindingBps != null && thinCost?.reading.bindingBps != null
+                ? compareHeadline(
+                    { symbol: maskOffensive(deep?.detail?.symbol) || "Bonk", bps: Math.max(deepCost.reading.bindingBps, 0), past: deepCost.past },
+                    { symbol: thinSymbol, bps: Math.max(thinCost.reading.bindingBps, 0), past: thinCost.past },
+                    formatUsdCompact(sizeUsd),
+                    formatPct(tolerancePercent),
+                  )
                 : deepCost && thinCost
-                  ? "Both quotes are in. The costs are too close, or too near zero, for a ratio to mean much."
+                  ? "Both quotes are in, but one has no slippage or impact reading, so the costs cannot be compared."
                   : "Quoting both tokens…"}
             </p>
             <div className="mt-4 space-y-3">

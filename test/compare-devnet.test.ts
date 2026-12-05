@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
-import { costMultiple, COMPARE_DEEP, COMPARE_THIN } from "@/lib/compare";
+import { compareHeadline, costMultiple, COMPARE_DEEP, COMPARE_THIN } from "@/lib/compare";
 import { MEMO_PROGRAM_ID, memoText, verifySignedMessage } from "@/lib/decision";
 import { assertDevnetGenesis, buildMemoTransaction, DEVNET_GENESIS_HASH, explorerTxUrl } from "@/lib/solana/devnet";
 import { quoteKey } from "@/lib/quotes/rungs";
@@ -57,5 +57,37 @@ describe("shared quote store keys", () => {
     const params = { mint: "m", decimals: 6, sizeUsd: 1000, referencePriceUsd: 1, slippageBps: 100, referenceKind: "indicative_coingecko" as const };
     expect(sellQuoteKey(params)).not.toBe(quoteKey(params));
     expect(sellQuoteKey(params).endsWith(quoteKey(params))).toBe(true);
+  });
+});
+
+describe("comparison headline", () => {
+  const bonk = (bps: number, past = false) => ({ symbol: "Bonk", bps, past });
+  const atlas = (bps: number, past = true) => ({ symbol: "ATLAS", bps, past });
+
+  it("states the contrast without a ratio when one side is zero", () => {
+    expect(compareHeadline(bonk(0), atlas(230), "US$1,000", "1%")).toBe(
+      "Selling US$1,000 of ATLAS costs 230 bps, against 0 bps for Bonk. ATLAS is past your 1% tolerance; Bonk is inside it.",
+    );
+    expect(compareHeadline(bonk(0.4), atlas(230), "US$1,000", "1%")).not.toMatch(/times|close|misleading/);
+  });
+
+  it("adds a stable multiple and both costs when the cheaper side is not near zero", () => {
+    expect(compareHeadline(bonk(5.4), atlas(247), "US$1,000", "1%")).toBe(
+      "Selling US$1,000 of ATLAS costs 247 bps, 46 times the 5.4 bps for Bonk. ATLAS is past your 1% tolerance; Bonk is inside it.",
+    );
+  });
+
+  it("names the more expensive side first whichever it is", () => {
+    expect(compareHeadline(bonk(80, false), atlas(20, false), "US$500", "1%")).toBe("Selling US$500 of Bonk costs 80 bps, 4 times the 20 bps for ATLAS.");
+  });
+
+  it("reports both past tolerance", () => {
+    expect(compareHeadline(bonk(150, true), atlas(600, true), "US$5,000", "1%")).toMatch(/Both are past your 1% tolerance\.$/);
+  });
+
+  it("keeps the near-tie wording only for a genuine near-tie", () => {
+    expect(compareHeadline(bonk(40), atlas(44, false), "US$1,000", "1%")).toMatch(/costs are close: Bonk 40 bps and ATLAS 44 bps/);
+    expect(compareHeadline(bonk(1), atlas(3, false), "US$1,000", "1%")).toMatch(/costs are close/);
+    expect(compareHeadline(bonk(98), atlas(103), "US$1,000", "1%")).not.toMatch(/close/);
   });
 });
