@@ -6,7 +6,7 @@ Repository: https://github.com/witelistlabs/exitlens
 
 ## Built in the hackathon window
 
-ExitLens was built during the CoinGecko Long Tail hackathon window (Superteam Earn x CoinGecko API), Trading and Financial Markets track, starting on 1 December 2026. The full commit history is public in this repository. The submission pack, including the video script, is in [docs/submission/](docs/submission/).
+ExitLens was built during the CoinGecko Long Tail hackathon window (Superteam Earn x CoinGecko API), Trading and Financial Markets track, starting on 4 December 2026. The full commit history is public in this repository. The submission pack, including the video script, is in [docs/submission/](docs/submission/).
 
 ## Setup
 
