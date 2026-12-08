@@ -68,11 +68,26 @@ describe("formatBpsPct", () => {
     expect(formatBpsPct(1250)).toBe("12.5%");
     expect(formatBpsPct(0)).toBe("0%");
     expect(formatBpsPct(50)).toBe("0.5%");
+    expect(formatBpsPct(0.4)).toBe("0%");
+    expect(formatBpsPct(1000)).toBe("10%");
+  });
+
+  it("rounds halfway cases in basis point space so the percent matches the bps figure", () => {
+    expect(formatBpsPct(1.5)).toBe("0.02%");
+    expect(formatBpsPct(15.5)).toBe("0.16%");
+    expect(formatBpsPct(999.5)).toBe("10%");
+    expect(formatBpsPct(999.9)).toBe("10%");
+    expect(formatBpsPct(1004)).toBe("10%");
+    expect(formatBpsPct(1005)).toBe("10.1%");
+    expect(formatBpsPct(1045)).toBe("10.5%");
   });
 
   it("keeps the sign on negative values", () => {
     expect(formatBpsPct(-34)).toBe("-0.34%");
     expect(formatBpsPct(-1254)).toBe("-12.5%");
+    expect(formatBpsPct(-1.5)).toBe("-0.01%");
+    expect(formatBpsPct(-15.5)).toBe("-0.15%");
+    expect(formatBpsPct(-999.5)).toBe("-9.99%");
   });
 
   it("says unavailable for missing or non-finite values", () => {
@@ -80,6 +95,7 @@ describe("formatBpsPct", () => {
     expect(formatBpsPct(undefined)).toBe("Unavailable");
     expect(formatBpsPct(Number.NaN)).toBe("Unavailable");
     expect(formatBpsPct(Number.POSITIVE_INFINITY)).toBe("Unavailable");
+    expect(formatBpsPct(Number.NEGATIVE_INFINITY)).toBe("Unavailable");
   });
 });
 

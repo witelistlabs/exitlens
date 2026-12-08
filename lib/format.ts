@@ -144,14 +144,21 @@ export function formatBps(value: number | null | undefined): string {
 
 /**
  * Percent equivalent of a basis point figure. 100 bps is 1%.
- * Two decimal places under 10%, one decimal place from 10% up, with trailing zeros removed.
+ * Rounded in basis point space with Math.round, the same half-up rule as formatBps,
+ * so the percent agrees with the bps figure shown beside it.
+ * Two decimal places under 10% (nearest bps), one decimal place from 10% up (nearest 10 bps).
+ * The precision is chosen from the rounded value, so 999.5 bps is 10%. Trailing zeros are removed.
  * Missing or non-finite values match formatBps.
  */
 export function formatBpsPct(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
-  const percent = value / 100;
-  const digits = Math.abs(percent) >= 10 ? 1 : 2;
-  const rounded = Number(percent.toFixed(digits));
-  if (rounded === 0) return "0%";
-  return formatPct(rounded, digits);
+  const nearestBps = Math.round(value);
+  let percent = nearestBps / 100;
+  let digits = 2;
+  if (Math.abs(percent) >= 10) {
+    percent = Math.round(value / 10) / 10;
+    digits = 1;
+  }
+  if (percent === 0) return "0%";
+  return formatPct(percent, digits);
 }
