@@ -11,6 +11,7 @@ import { ExitCapacity } from "@/components/ExitCapacity";
 import { usePageToken, useQuotes } from "@/components/state";
 import { bindingPercent } from "@/lib/calc/verdict";
 import { pastTolerance } from "@/lib/calc/tolerance";
+import { quotesForPage } from "@/lib/page-token";
 import type { Dimension } from "@/lib/calc/dimensions";
 import type { RungState } from "@/lib/quotes/rungs";
 import type { TokenDetail } from "@/lib/types";
@@ -20,7 +21,7 @@ export function RiskView() {
   const params = useSearchParams();
   const mint = params.get("mint");
   const { detail, loading, error } = usePageToken(mint);
-  const { ladder, rungs, tolerancePercent, sizeUsd, error: quoteError } = useQuotes();
+  const { ladder, rungs, tolerancePercent, sizeUsd, error: quoteError, quotedMint } = useQuotes();
 
   if (loading && !detail) {
     return (
@@ -42,8 +43,12 @@ export function RiskView() {
     );
   }
 
-  const rung = ladder?.rungs.find((item) => item.multiple === 1);
-  const firstRungPending = rungs.find((item) => item.multiple === 1)?.status === "pending" && !quoteError;
+  const aligned = quotesForPage(detail.mint, quotedMint, ladder, rungs);
+  const shownRungs = aligned.rungs;
+  const shownLadder = aligned.ladder;
+  const shownError = aligned.ready ? quoteError : null;
+  const rung = shownLadder?.rungs.find((item) => item.multiple === 1);
+  const firstRungPending = !aligned.ready || (shownRungs.find((item) => item.multiple === 1)?.status === "pending" && !shownError);
   const execution = buildExecutionDimension({
     tolerancePercent,
     slippagePercent: rung?.sell?.slippageVsReferencePercent ?? null,
@@ -83,14 +88,14 @@ export function RiskView() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <ExitCapacity
           mint={detail.mint}
-          rungs={rungs}
+          rungs={shownRungs}
           sizeUsd={sizeUsd}
           tolerancePercent={tolerancePercent}
-          quotedAt={ladder?.fetchedAt ?? null}
-          sample={Boolean(ladder?.demo || detail.demo)}
-          error={quoteError}
+          quotedAt={shownLadder?.fetchedAt ?? null}
+          sample={Boolean(shownLadder?.demo || detail.demo)}
+          error={shownError}
         />
-        <StressList rungs={rungs} tolerancePercent={tolerancePercent} sample={Boolean(ladder?.demo || detail.demo)} />
+        <StressList rungs={shownRungs} tolerancePercent={tolerancePercent} sample={Boolean(shownLadder?.demo || detail.demo)} />
       </div>
       {detail.warnings.length ? (
         <div className="space-y-1 rounded-lg border border-warn/40 bg-panel px-4 py-3">
@@ -215,12 +220,12 @@ function Factor({ label, text }: { label: string; text: string }) {
 
 function Kpi({ label, value, kind, children }: { label: string; value: string; kind: Dimension["dataKind"]; children?: React.ReactNode }) {
   return (
-    <Panel className="flex flex-col">
+    <Panel className="flex min-w-0 flex-col">
       <div className="flex items-start justify-between gap-2">
         <Eyebrow>{label}</Eyebrow>
         <Kind kind={kind} />
       </div>
-      <p className="num mt-3 text-[26px] font-semibold leading-none tracking-[-0.01em]">{value}</p>
+      <p className="num mt-3 break-all text-[22px] font-semibold leading-tight tracking-[-0.01em] sm:text-[26px]">{value}</p>
       <div className="mt-4">{children}</div>
     </Panel>
   );

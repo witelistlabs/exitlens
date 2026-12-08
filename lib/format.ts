@@ -36,6 +36,32 @@ function grouped(value: number, options: Intl.NumberFormatOptions): string {
 }
 
 /**
+ * Plain decimal with `significant` significant figures.
+ * `toPrecision` is expanded by string, so a price like 0.000001904 cannot collapse to 0.0000019.
+ * Trailing zeros after the decimal are removed. Values are not passed back through a float.
+ */
+export function formatSignificantPlain(value: number, significant = 4): string {
+  if (!Number.isFinite(value)) return "Unavailable";
+  if (value === 0) return "0";
+  const negative = value < 0;
+  const precise = Math.abs(value).toPrecision(Math.max(1, significant));
+  const plain = /e/i.test(precise) ? expandExponent(precise) : precise;
+  const trimmed = plain.includes(".") ? plain.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : plain;
+  return `${negative ? "-" : ""}${trimmed}`;
+}
+
+/** Expand a toPrecision exponent string such as 1.904e-6 into 0.000001904. */
+function expandExponent(text: string): string {
+  const match = /^(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(text);
+  if (!match) return text;
+  const digits = `${match[1]}${match[2] ?? ""}`;
+  const decimalIndex = match[1].length + Number(match[3]);
+  if (decimalIndex <= 0) return `0.${"0".repeat(-decimalIndex)}${digits}`;
+  if (decimalIndex >= digits.length) return `${digits}${"0".repeat(decimalIndex - digits.length)}`;
+  return `${digits.slice(0, decimalIndex)}.${digits.slice(decimalIndex)}`;
+}
+
+/**
  * A number with enough precision to redo the arithmetic by hand.
  * Values of 1 or more keep up to `digits` decimals (2 from 100 up, otherwise 4).
  * Values below 1 keep `significant` significant figures, so 0.00000192 stays 0.00000192.
@@ -48,7 +74,7 @@ export function formatPrecise(value: number | null | undefined, significant = 6)
   if (abs >= 100) return grouped(value, { maximumFractionDigits: 2 });
   if (abs >= 1) return grouped(value, { maximumFractionDigits: 4 });
   if (abs < SCIENTIFIC_BELOW) return formatScientific(value, significant);
-  return grouped(value, { maximumSignificantDigits: significant, maximumFractionDigits: 20 });
+  return formatSignificantPlain(value, significant);
 }
 
 export function formatNumber(value: number | null | undefined, digits = 2): string {
@@ -64,7 +90,8 @@ export function formatUsd(value: number | null | undefined): string {
   const abs = Math.abs(value);
   if (value !== 0 && abs < 0.01) {
     const sign = value < 0 ? "-" : "";
-    return `${sign}US$${formatPrecise(abs, 4)}`;
+    if (abs < SCIENTIFIC_BELOW) return `${sign}US$${formatScientific(abs, 4)}`;
+    return `${sign}US$${formatSignificantPlain(abs, 4)}`;
   }
   return grouped(value, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: abs >= 1 ? 2 : 4 });
 }

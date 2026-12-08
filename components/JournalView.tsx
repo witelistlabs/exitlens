@@ -7,7 +7,7 @@ import bs58 from "bs58";
 import { CATEGORY_LABEL } from "@/lib/calc/categories";
 import { journalHashPayload, type JournalEntry } from "@/lib/journal";
 import { sha256Hex, signedMessage, stableStringify, verifySignedMessage } from "@/lib/decision";
-import { assertDevnetGenesis, buildMemoTransaction, DEVNET_FAUCET_URL, explorerTxUrl } from "@/lib/solana/devnet";
+import { assertDevnetGenesis, buildMemoTransaction, describeMemoFailure, DEVNET_FAUCET_URL, explorerTxUrl } from "@/lib/solana/devnet";
 import { formatUsd, formatWhen } from "@/lib/format";
 import { JOURNAL_KEY } from "@/components/PlanView";
 import { CategoryPill, Eyebrow, ghostButtonClass, Kind, PageHeader, Panel, Stat, Timestamp, TokenAvatar } from "@/components/ui";
@@ -51,6 +51,11 @@ export function JournalView() {
     (loadedToken?.mint === mint ? loadedToken.imageUrl : null) ?? recent.find((item) => item.mint === mint)?.imageUrl ?? null;
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [noteDetail, setNoteDetail] = useState<string | null>(null);
+  function showNote(message: string | null, detail: string | null = null) {
+    setNote(message);
+    setNoteDetail(detail);
+  }
   const devnet = useDevnetBalance(publicKey, connection);
 
   function replace(entry: JournalEntry) {
@@ -63,11 +68,11 @@ export function JournalView() {
 
   async function sign(entry: JournalEntry) {
     if (!publicKey || !signMessage) {
-      setNote("Connect a wallet that can sign a message. Phantom, Solflare, and Mobile Wallet Adapter are supported. Signing does not move funds.");
+      showNote("Connect a wallet that can sign a message. Phantom, Solflare, and Mobile Wallet Adapter are supported. Signing does not move funds.");
       return;
     }
     setBusy(entry.id);
-    setNote(null);
+    showNote(null);
     try {
       const hash = await hashOf(entry);
       const message = signedMessage(hash);
@@ -82,7 +87,7 @@ export function JournalView() {
         },
       });
     } catch (error) {
-      setNote(error instanceof Error ? error.message : "The wallet did not sign the record.");
+      showNote(error instanceof Error ? error.message : "The wallet did not sign the record.");
     } finally {
       setBusy(null);
     }
@@ -90,21 +95,21 @@ export function JournalView() {
 
   async function writeMemo(entry: JournalEntry) {
     if (!publicKey) {
-      setNote("Connect a wallet to write the memo. It goes to Solana devnet only, it moves no mainnet funds and it does not swap.");
+      showNote("Connect a wallet to write the memo. It goes to Solana devnet only, it moves no mainnet funds and it does not swap.");
       return;
     }
     if (!signTransaction) {
-      setNote("This wallet cannot sign a transaction here, so the devnet memo cannot be written.");
+      showNote("This wallet cannot sign a transaction here, so the devnet memo cannot be written.");
       return;
     }
     setBusy(entry.id);
-    setNote(null);
+    showNote(null);
     try {
       // Refuse anything that is not devnet before the wallet is asked to sign.
       assertDevnetGenesis(await connection.getGenesisHash());
       const lamports = await connection.getBalance(publicKey, "confirmed");
       if (lamports < 10_000) {
-        setNote(`This wallet has no devnet SOL for the memo fee. Use Request devnet SOL above, or the faucet at ${DEVNET_FAUCET_URL}.`);
+        showNote("This wallet does not have enough devnet SOL for the memo fee.");
         return;
       }
       const hash = await hashOf(entry);
@@ -119,29 +124,16 @@ export function JournalView() {
       });
       devnet.refresh();
     } catch (error) {
-      setNote(error instanceof Error ? error.message : "The devnet memo was not sent.");
+      const failure = describeMemoFailure(error);
+      showNote(failure.message, failure.detail);
     } finally {
       setBusy(null);
     }
   }
 
-  async function requestDevnetSol() {
-    if (!publicKey) return;
-    setNote(null);
-    try {
-      assertDevnetGenesis(await connection.getGenesisHash());
-      const signature = await connection.requestAirdrop(publicKey, LAMPORTS_PER_SOL / 2);
-      const latest = await connection.getLatestBlockhash("confirmed");
-      await connection.confirmTransaction({ signature, ...latest }, "confirmed");
-      devnet.refresh();
-    } catch (error) {
-      setNote(`The devnet faucet did not send SOL${error instanceof Error ? `: ${error.message.slice(0, 140)}` : "."} You can also use ${DEVNET_FAUCET_URL}.`);
-    }
-  }
-
   async function recheck(entry: JournalEntry) {
     setBusy(entry.id);
-    setNote(null);
+    showNote(null);
     try {
       const tokenResponse = await fetch(`/api/tokens/${encodeURIComponent(entry.token.mint)}`);
       const token = (await tokenResponse.json()) as {
@@ -184,7 +176,7 @@ export function JournalView() {
         },
       });
     } catch (error) {
-      setNote(error instanceof Error ? error.message : "Recheck failed.");
+      showNote(error instanceof Error ? error.message : "Recheck failed.");
     } finally {
       setBusy(null);
     }
@@ -205,11 +197,24 @@ export function JournalView() {
             <p className="num mt-0.5 truncate text-sm">{publicKey ? publicKey.toBase58() : "Not connected. Use Select Wallet at the top."}</p>
             {publicKey ? <p className="num mt-0.5 text-xs text-muted">Devnet balance {devnet.lamports == null ? (devnet.error ? "unavailable" : "reading") : `${formatSol(devnet.lamports)} SOL`}</p> : null}
           </div>
-          {publicKey ? <button type="button" className={ghostButtonClass} onClick={() => void requestDevnetSol()}>Request devnet SOL</button> : null}
+          <a className="max-w-full break-all text-sm underline" href={DEVNET_FAUCET_URL} target="_blank" rel="noreferrer">{DEVNET_FAUCET_URL}</a>
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted">Signing the record hash is an off-chain message and moves no funds. The memo is a devnet transaction only; ExitLens checks the RPC is devnet before the wallet is asked to sign.</p>
+        <p className="mt-2 max-w-full text-xs leading-5 text-muted">
+          Signing the record hash is an off-chain message and moves no funds. The memo is a devnet transaction only. ExitLens checks the RPC is devnet before the wallet is asked to sign. Devnet SOL for the fee comes from the public faucet at{" "}
+          <a className="break-all underline" href={DEVNET_FAUCET_URL} target="_blank" rel="noreferrer">{DEVNET_FAUCET_URL}</a>.
+        </p>
       </Panel>
-      {note ? <p className="rounded-md border border-line bg-panel px-4 py-3 text-sm text-muted">{note}</p> : null}
+      {note ? (
+        <div className="rounded-md border border-line bg-panel px-4 py-3 text-sm text-muted">
+          <p className="break-words">{note}</p>
+          {noteDetail ? (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-xs">Technical detail</summary>
+              <pre className="mt-2 whitespace-pre-wrap break-all font-sans text-xs">{noteDetail}</pre>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
       {entries.length === 0 ? (
         <Panel className="py-10 text-center">
           <p className="text-sm text-muted">No paper records in this browser yet. Save one from the position planner.</p>

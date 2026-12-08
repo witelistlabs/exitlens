@@ -6,7 +6,8 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { formatBps, formatNumber, formatPct, formatUsd, formatUsdShort, shortMint } from "@/lib/format";
 import { maskOffensive } from "@/lib/moderation";
-import { bagCost, bagQuotePlan, MAX_QUOTED_BAGS, totalShortfall, type Bag, type BagQuotePlan } from "@/lib/wallet/holdings";
+import { exitHref } from "@/lib/page-query";
+import { bagCost, bagQuotePlan, EXAMPLE_WALLET_ADDRESS, MAX_QUOTED_BAGS, totalShortfall, type Bag, type BagQuotePlan } from "@/lib/wallet/holdings";
 import { useQuotes, useSellQuote } from "@/components/state";
 import { Eyebrow, ghostButtonClass, inputClass, Kind, PageHeader, Panel, Skeleton, Stat, Timestamp, TokenAvatar, ToleranceTag, buttonClass } from "@/components/ui";
 
@@ -77,6 +78,12 @@ export function WalletView() {
     setPasted(address);
   }
 
+  function tryExample() {
+    setError(null);
+    setTyped(EXAMPLE_WALLET_ADDRESS);
+    setPasted(EXAMPLE_WALLET_ADDRESS);
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -91,17 +98,20 @@ export function WalletView() {
             <Eyebrow>Address</Eyebrow>
             <p className="num mt-1 truncate text-sm">{owner ? owner : "Connect a wallet, or paste a public address."}</p>
             {pasted && connectedAddress && pasted !== connectedAddress ? <p className="mt-0.5 text-xs text-muted">Showing the pasted address, not the connected wallet.</p> : null}
+            {owner === EXAMPLE_WALLET_ADDRESS ? <p className="mt-0.5 text-xs text-muted">Example public address.</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {pasted ? <button type="button" className={ghostButtonClass} onClick={() => { setPasted(null); setTyped(""); }}>{connectedAddress ? "Use connected wallet" : "Clear"}</button> : null}
             {owner ? <button type="button" className={ghostButtonClass} disabled={loading} onClick={() => setNonce((value) => value + 1)}>Rescan</button> : null}
           </div>
         </div>
-        <form className="mt-3 flex gap-2" onSubmit={submit}>
+        <form className="mt-3 flex flex-wrap gap-2" onSubmit={submit}>
           <label className="sr-only" htmlFor="wallet-address">Public wallet address</label>
-          <input id="wallet-address" className={`${inputClass} py-2 text-sm`} value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Public wallet address" autoCapitalize="off" autoCorrect="off" />
+          <input id="wallet-address" className={`${inputClass} min-w-0 flex-1 py-2 text-sm`} value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Public wallet address" autoCapitalize="off" autoCorrect="off" />
           <button type="submit" className={buttonClass}>Scan</button>
+          <button type="button" className={ghostButtonClass} onClick={tryExample}>Try an example wallet</button>
         </form>
+        <p className="mt-2 text-xs leading-5 text-muted">Example public address. ExitLens reads it and does not ask for a signature.</p>
       </Panel>
 
       {error ? <p className="rounded-md border border-warn/40 bg-panel px-4 py-3 text-sm text-warn">{error}</p> : null}
@@ -185,7 +195,7 @@ function BagRow({ bag, plan, tolerancePercent }: { bag: Bag; plan: BagQuotePlan;
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{symbol} {name && name.toLowerCase() !== symbol.toLowerCase() ? <span className="font-normal text-muted">{name}</span> : null}</p>
           <p className="num truncate text-xs text-muted">
-            {formatNumber(bag.amount, bag.amount >= 1000 ? 0 : 4)} · {formatUsdShort(bag.valueUsd)} · <Link className="underline hover:text-ink" href={`/exit?mint=${bag.mint}`}>Check exit</Link>
+            {formatNumber(bag.amount, bag.amount >= 1000 ? 0 : 4)} · {formatUsdShort(bag.valueUsd)} · <Link className="underline hover:text-ink" href={exitHref(bag.mint, bag.valueUsd)}>Check exit</Link>
           </p>
         </div>
       </div>

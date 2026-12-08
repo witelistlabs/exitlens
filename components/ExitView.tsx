@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { exitLiquidityLimit } from "@/lib/calc/exit-cap";
 import { pastTolerance } from "@/lib/calc/tolerance";
+import { BINDING_LINE } from "@/lib/calc/verdict";
 import { ringSegments, sellCostReading, toBps } from "@/lib/calc/costs";
 import { formatBps, formatBpsPct, formatPct, formatPrecise, formatQuoteTime, formatUsd, formatUsdCompact, shortMint } from "@/lib/format";
+import { positionSizeFromQuery } from "@/lib/page-query";
+import { quotesForPage } from "@/lib/page-token";
 import { maskOffensive } from "@/lib/moderation";
 import { settledExitRungs, type RungState } from "@/lib/quotes/rungs";
 import { CostRing, SEGMENT_STYLE, SizeChart, tokensText, UNUSED } from "@/components/Charts";
@@ -20,11 +23,17 @@ const TOLERANCE_PRESETS = [0.5, 1, 2, 5];
 export function ExitView() {
   const params = useSearchParams();
   const mint = params.get("mint");
+  const sizeQuery = params.get("size");
   const { detail, loading, error } = usePageToken(mint);
-  const quotes = useQuotes();
-  const { tolerancePercent, ladder, rungs, error: quoteError } = quotes;
+  const { tolerancePercent, ladder, rungs, error: quoteError, setSizeUsd, quotedMint } = useQuotes();
   const [selected, setSelected] = useState(1);
   const [chartMode, setChartMode] = useState<"proceeds" | "impact">("proceeds");
+
+  useEffect(() => {
+    const size = positionSizeFromQuery(sizeQuery);
+    if (size == null) return;
+    setSizeUsd(size);
+  }, [sizeQuery, setSizeUsd]);
 
   if (loading && !detail) {
     return (
@@ -48,8 +57,14 @@ export function ExitView() {
   }
 
   const symbol = maskOffensive(detail.symbol) || "Token";
-  const sample = Boolean(detail.demo || ladder?.demo);
-  const exitRungs = settledExitRungs(rungs, (rung) => pastTolerance(rung.slippagePercent, rung.adverseImpactPercent, tolerancePercent));
+  const aligned = quotesForPage(detail.mint, quotedMint, ladder, rungs);
+  const shownLadder = aligned.ladder;
+  const shownRungs = aligned.rungs;
+  const shownError = aligned.ready ? quoteError : null;
+  const sample = Boolean(detail.demo || shownLadder?.demo);
+  const exitRungs = aligned.ready
+    ? settledExitRungs(shownRungs, (rung) => pastTolerance(rung.slippagePercent, rung.adverseImpactPercent, tolerancePercent))
+    : null;
   const limit = exitRungs ? exitLiquidityLimit(exitRungs, tolerancePercent) : null;
   const flag = limit?.firstPastMultiple
     ? `From ${limit.firstPastMultiple}x, the sell quote is past your ${formatPct(tolerancePercent)} slippage tolerance.`
@@ -57,11 +72,11 @@ export function ExitView() {
       ? "A later sell quote is missing, so the exit limit stops at the last complete size inside tolerance."
       : limit?.limitUsd != null
         ? "Every quoted sell size is inside your slippage tolerance."
-        : quoteError
+        : shownError
           ? "The exit limit is unavailable because the sell quotes failed."
           : "The exit limit is waiting on quotes.";
 
-  const current = rungs.find((rung) => rung.multiple === selected) ?? rungs[0];
+  const current = shownRungs.find((rung) => rung.multiple === selected) ?? shownRungs[0];
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -75,20 +90,20 @@ export function ExitView() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Kind kind={sample ? "sample" : "live_executable"} />
-          {ladder ? <Timestamp at={ladder.fetchedAt} prefix="Quoted" /> : <Skeleton className="h-4 w-36" />}
+          {shownLadder ? <Timestamp at={shownLadder.fetchedAt} prefix="Quoted" /> : <Skeleton className="h-4 w-36" />}
         </div>
         <p className="w-full text-[13px] leading-5 text-muted">Point-in-time quotes, each size on its own. Not a guarantee of execution.</p>
       </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <CostPanel state={current} rungs={rungs} selected={selected} onSelect={setSelected} tolerancePercent={tolerancePercent} sample={sample} quoteError={quoteError} />
+          <CostPanel state={current} rungs={shownRungs} selected={selected} onSelect={setSelected} tolerancePercent={tolerancePercent} sample={sample} quoteError={shownError} />
         </div>
         <aside className="self-start lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <OrderPanel detail={detail} symbol={symbol} flag={flag} limitUsd={limit ? limit.limitUsd : undefined} />
         </aside>
         <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
-          <RungPairs rungs={rungs} tolerancePercent={tolerancePercent} selected={selected} onSelect={setSelected} sample={sample} />
+          <RungPairs rungs={shownRungs} tolerancePercent={tolerancePercent} selected={selected} onSelect={setSelected} sample={sample} />
           <Panel>
             <PanelHead
               eyebrow="Against size"
@@ -110,10 +125,10 @@ export function ExitView() {
               }
             />
             <div className="hidden sm:block">
-              <SizeChart rungs={ladder?.rungs ?? []} sizes={rungs.map((rung) => ({ multiple: rung.multiple, sizeUsd: rung.sizeUsd }))} mode={chartMode} tolerancePercent={tolerancePercent} selected={selected} onSelect={setSelected} />
+              <SizeChart rungs={shownLadder?.rungs ?? []} sizes={shownRungs.map((rung) => ({ multiple: rung.multiple, sizeUsd: rung.sizeUsd }))} mode={chartMode} tolerancePercent={tolerancePercent} selected={selected} onSelect={setSelected} />
             </div>
             <div className="sm:hidden">
-              <SizeChart narrow rungs={ladder?.rungs ?? []} sizes={rungs.map((rung) => ({ multiple: rung.multiple, sizeUsd: rung.sizeUsd }))} mode={chartMode} tolerancePercent={tolerancePercent} selected={selected} onSelect={setSelected} />
+              <SizeChart narrow rungs={shownLadder?.rungs ?? []} sizes={shownRungs.map((rung) => ({ multiple: rung.multiple, sizeUsd: rung.sizeUsd }))} mode={chartMode} tolerancePercent={tolerancePercent} selected={selected} onSelect={setSelected} />
             </div>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
               {chartMode === "proceeds" ? (
@@ -140,7 +155,7 @@ export function ExitView() {
           <PoolList detail={detail} />
         </div>
       </div>
-      <QuoteTable rungs={rungs} tolerancePercent={tolerancePercent} sample={sample} assumption={ladder?.assumption ?? null} />
+      <QuoteTable rungs={shownRungs} tolerancePercent={tolerancePercent} sample={sample} assumption={shownLadder?.assumption ?? null} />
     </div>
   );
 }
@@ -302,7 +317,7 @@ function CostPanel({
         <CellStat label="Minimum output" value={pending ? null : sell?.minimumOutput == null ? "Unavailable" : formatUsd(sell.minimumOutput)} />
       </dl>
       <p className="border-t border-line px-4 py-3 text-xs leading-5 text-muted sm:px-5">
-        The total is the binding reading, the worse of slippage and price impact, against your {formatPct(tolerancePercent)} tolerance. The ring splits that total, so it is never double counted: price impact first, then the quoted fee, then the rest of the gap to the reference. Parts with no share of the total are left out of the ring. The bars above show each raw reading in full. {sample ? "Recorded sample quote, not live Jupiter output." : `Executable Jupiter quote at ${formatQuoteTime(sell?.fetchedAt ?? null)}, a point-in-time estimate, not a guarantee of execution.`}
+        {BINDING_LINE} The total is the binding reading, the worse of slippage and price impact, against your {formatPct(tolerancePercent)} tolerance. The ring splits that total, so it is never double counted: price impact first, then the quoted fee, then the rest of the gap to the reference. Parts with no share of the total are left out of the ring. The bars above show each raw reading in full. {sample ? "Recorded sample quote, not live Jupiter output." : `Executable Jupiter quote at ${formatQuoteTime(sell?.fetchedAt ?? null)}, a point-in-time estimate, not a guarantee of execution.`}
       </p>
     </Panel>
   );
@@ -576,11 +591,14 @@ function PoolRows({ pools }: { pools: TokenDetail["pools"] }) {
 }
 
 function OrderPanel({ detail, symbol, flag, limitUsd }: { detail: TokenDetail; symbol: string; flag: string; limitUsd: number | null | undefined }) {
-  const { sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, referenceOverride, setReferenceOverride, ladder, rungs, refresh, loading } = useQuotes();
-  const reference = referenceOverride ?? detail.referencePriceUsd;
-  const first = rungs.find((rung) => rung.multiple === 1);
+  const { sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, referenceOverride, setReferenceOverride, ladder, rungs, refresh, loading, quotedMint } = useQuotes();
+  const override = quotedMint === detail.mint ? referenceOverride : null;
+  const reference = override ?? detail.referencePriceUsd;
+  const aligned = quotesForPage(detail.mint, quotedMint, ladder, rungs);
+  const first = aligned.rungs.find((rung) => rung.multiple === 1);
   const proceeds = first?.status === "done" ? first.rung.sell?.proceedsUsd ?? null : null;
-  const referenceKind = referenceOverride != null ? "estimated" : detail.referencePriceUsd == null ? "unavailable" : detail.demo ? "sample" : "indicative";
+  const quoteWaiting = !aligned.ready || first?.status === "pending";
+  const referenceKind = override != null ? "estimated" : detail.referencePriceUsd == null ? "unavailable" : detail.demo ? "sample" : "indicative";
 
   return (
     <Panel flush>
@@ -599,7 +617,7 @@ function OrderPanel({ detail, symbol, flag, limitUsd }: { detail: TokenDetail; s
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2.5">
             <span className="text-xs text-muted">Quoted to receive</span>
-            <span className="num flex items-center gap-2 text-sm font-medium">{first?.status === "pending" ? <Skeleton className="h-4 w-20" /> : formatUsd(proceeds)} <span className="text-muted">USDC</span></span>
+            <span className="num flex items-center gap-2 text-sm font-medium">{quoteWaiting ? <Skeleton className="h-4 w-20" /> : formatUsd(proceeds)} <span className="text-muted">USDC</span></span>
           </div>
         </div>
         <Field label="Position size, USD" hint="The slider covers 100 to 50,000 USD. The number field accepts other sizes up to 10,000,000 USD.">
@@ -629,7 +647,7 @@ function OrderPanel({ detail, symbol, flag, limitUsd }: { detail: TokenDetail; s
             type="number"
             min={0}
             step="any"
-            value={referenceOverride ?? detail.referencePriceUsd ?? ""}
+            value={override ?? detail.referencePriceUsd ?? ""}
             onChange={(event) => {
               const next = Number(event.target.value);
               if (event.target.value === "" || next === detail.referencePriceUsd) setReferenceOverride(null);
@@ -639,7 +657,7 @@ function OrderPanel({ detail, symbol, flag, limitUsd }: { detail: TokenDetail; s
           <span className="mt-2 flex flex-wrap items-center gap-2 text-xs leading-5 text-muted">
             <Kind kind={referenceKind} />
             <span>
-              {referenceOverride != null
+              {override != null
                 ? "Your reference price input."
                 : detail.demo
                   ? "Recorded sample reference price, separate from the quote."
@@ -655,7 +673,7 @@ function OrderPanel({ detail, symbol, flag, limitUsd }: { detail: TokenDetail; s
           <p className="mt-2 text-xs leading-5 text-muted">{flag}</p>
         </div>
         <div className="flex items-center justify-between gap-3">
-          {ladder ? <Timestamp at={ladder.fetchedAt} prefix="Quoted" /> : <span className="text-xs text-muted">Waiting on quotes</span>}
+          {aligned.ladder ? <Timestamp at={aligned.ladder.fetchedAt} prefix="Quoted" /> : <span className="text-xs text-muted">Waiting on quotes</span>}
           <button type="button" className={`${ghostButtonClass} whitespace-nowrap`} onClick={refresh} disabled={loading}>
             {loading ? "Quoting" : "Refresh quotes"}
           </button>

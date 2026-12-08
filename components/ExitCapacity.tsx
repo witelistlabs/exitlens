@@ -1,20 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { exitVerdict, type QuotedSize } from "@/lib/calc/verdict";
+import { BINDING_LINE, bindingPhrase, exitVerdict, type QuotedSize } from "@/lib/calc/verdict";
 import { formatPct, formatQuoteTime, formatUsdCompact } from "@/lib/format";
 import { toVerdictRungs, type RungState } from "@/lib/quotes/rungs";
 import { Eyebrow, Kind, Panel, Skeleton } from "@/components/ui";
 
 const GLYPH: Record<string, string> = { "text-accent": "●", "text-warn": "▲", "text-danger": "■", "text-ink": "○" };
 const EDGE: Record<string, string> = { "text-accent": "bg-accent", "text-warn": "bg-warn", "text-danger": "bg-danger", "text-ink": "bg-muted" };
-
-function slippagePhrase(size: QuotedSize): string {
-  const value = size.slippagePercent;
-  if (value == null || !Number.isFinite(value)) return "a slippage reading that is unavailable";
-  if (value <= 0) return "no slippage against the reference price";
-  return `${formatPct(value)} slippage`;
-}
 
 function readings(size: QuotedSize): string {
   return `${formatPct(size.slippagePercent)} slippage and ${formatPct(size.adverseImpactPercent)} price impact`;
@@ -73,23 +66,23 @@ export function ExitCapacity({
   const details: string[] = [];
   if (verdict.kind === "all_inside") {
     const multiple = Math.round(verdict.inside.sizeUsd / sizeUsd);
-    headline = `You can exit ${formatUsdCompact(verdict.inside.sizeUsd)} at ${slippagePhrase(verdict.inside)}.`;
+    headline = `You can exit ${formatUsdCompact(verdict.inside.sizeUsd)} at ${bindingPhrase(verdict.inside)}.`;
     tone = "text-ink";
     mark = "accent";
     details.push(
-      `That is the largest size quoted, ${multiple} times your ${formatUsdCompact(sizeUsd)} position size, and it is inside your ${tolerance} tolerance with ${formatPct(verdict.inside.adverseImpactPercent)} price impact. Larger sizes were not quoted.`,
+      `That is the largest size quoted, ${multiple} times your ${formatUsdCompact(sizeUsd)} position size, and it is inside your ${tolerance} tolerance at ${bindingPhrase(verdict.inside)}. Larger sizes were not quoted.`,
     );
   } else if (verdict.kind === "limited") {
     headline = `You cannot exit ${formatUsdCompact(verdict.outside.sizeUsd)} inside your ${tolerance} tolerance.`;
     tone = "text-warn";
-    details.push(`The largest quoted size inside tolerance is ${formatUsdCompact(verdict.inside.sizeUsd)}, at ${slippagePhrase(verdict.inside)}.`);
+    details.push(`The largest quoted size inside tolerance is ${formatUsdCompact(verdict.inside.sizeUsd)}, at ${bindingPhrase(verdict.inside)}.`);
     details.push(`At ${formatUsdCompact(verdict.outside.sizeUsd)} the quote shows ${readings(verdict.outside)}.`);
   } else if (verdict.kind === "none_inside") {
     headline = `You cannot exit ${formatUsdCompact(verdict.outside.sizeUsd)} inside your ${tolerance} tolerance.`;
     tone = "text-danger";
     details.push(`No quoted size is inside tolerance. ${formatUsdCompact(verdict.outside.sizeUsd)} is the smallest size quoted, and it shows ${readings(verdict.outside)}.`);
   } else if (verdict.inside) {
-    headline = `You can exit ${formatUsdCompact(verdict.inside.sizeUsd)} at ${slippagePhrase(verdict.inside)}.`;
+    headline = `You can exit ${formatUsdCompact(verdict.inside.sizeUsd)} at ${bindingPhrase(verdict.inside)}.`;
     details.push(`The ${formatUsdCompact(verdict.missingSizeUsd)} sell quote failed, so larger sizes are unconfirmed.${verdict.error ? ` ${verdict.error}` : ""}`);
   } else {
     headline = "Exit capacity is unavailable.";
@@ -112,6 +105,7 @@ export function ExitCapacity({
         {details.map((line) => (
           <p key={line} className="num text-sm leading-6 text-muted">{line}</p>
         ))}
+        <p className="text-sm leading-6 text-muted">{BINDING_LINE}</p>
       </div>
       <p className="mt-4 border-t border-line pt-3 text-xs leading-5 text-muted">
         Quoted {formatQuoteTime(quotedAt)}. {sample ? "Recorded sample quotes, not live Jupiter output." : "A point-in-time Jupiter estimate, not a guarantee of execution."} Slippage is measured against the reference price. Tolerance is checked against the worse of slippage and price impact. <Link className="text-accent hover:underline" href={exitHref}>Change size or tolerance on the Exit Simulator</Link>.

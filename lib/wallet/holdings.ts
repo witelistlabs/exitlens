@@ -16,6 +16,9 @@ export const MAX_QUOTE_USD = 10_000_000;
 /** How many of the largest priced bags get a sell quote. */
 export const MAX_QUOTED_BAGS = 12;
 
+/** A known public address for the wallet scan example. It is read only. */
+export const EXAMPLE_WALLET_ADDRESS = "ASTyfSima4LLAdDgoFGkgqoKowG1LZFDr9fAQrg7iaJZ";
+
 export type Holding = {
   mint: string;
   /** Raw base units, summed across token accounts for the same mint. */
