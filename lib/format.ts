@@ -134,31 +134,54 @@ export function shortMint(mint: string): string {
   return `${mint.slice(0, 4)}…${mint.slice(-4)}`;
 }
 
+/**
+ * The basis point value formatBps prints. One decimal under 10 bps, whole numbers from 10 up.
+ * This is the only rounding step for a displayed bps figure.
+ */
+export function roundBpsForDisplay(value: number): number {
+  return Math.abs(value) < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+}
+
 /** Basis points with tabular-friendly rounding: one decimal under 10 bps, whole numbers above. */
 export function formatBps(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
-  const rounded = Math.abs(value) < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+  const rounded = roundBpsForDisplay(value);
   const text = rounded.toLocaleString("en-GB", { maximumFractionDigits: 1 });
   return `${Object.is(rounded, -0) ? "0" : text} bps`;
 }
 
+/** Integer division, half away from zero. */
+function divHalfUp(numerator: number, denominator: number): number {
+  const negative = numerator < 0;
+  const rounded = Math.floor((Math.abs(numerator) + Math.floor(denominator / 2)) / denominator);
+  return negative ? -rounded : rounded;
+}
+
+/** Format an integer number of 10^-digits percent units, trimming trailing zeros. */
+function formatPercentUnits(units: number, digits: number): string {
+  if (units === 0) return "0%";
+  const negative = units < 0;
+  const abs = Math.abs(units);
+  const scale = 10 ** digits;
+  const whole = Math.floor(abs / scale);
+  const fraction = String(abs % scale).padStart(digits, "0").replace(/0+$/, "");
+  const wholeText = whole.toLocaleString("en-GB");
+  return `${negative ? "-" : ""}${fraction ? `${wholeText}.${fraction}` : wholeText}%`;
+}
+
 /**
- * Percent equivalent of a basis point figure. 100 bps is 1%.
- * Rounded in basis point space with Math.round, the same half-up rule as formatBps,
- * so the percent agrees with the bps figure shown beside it.
- * Two decimal places under 10% (nearest bps), one decimal place from 10% up (nearest 10 bps).
- * The precision is chosen from the rounded value, so 999.5 bps is 10%. Trailing zeros are removed.
+ * Percent equivalent of the basis point figure formatBps prints. 100 bps is 1%.
+ * Taken from roundBpsForDisplay, not the raw input, using integer arithmetic.
+ * Two decimal places under 10%, one from 10% up, chosen from that displayed value.
+ * Ties round half away from zero. Trailing zeros are removed.
  * Missing or non-finite values match formatBps.
  */
 export function formatBpsPct(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
-  const nearestBps = Math.round(value);
-  let percent = nearestBps / 100;
-  let digits = 2;
-  if (Math.abs(percent) >= 10) {
-    percent = Math.round(value / 10) / 10;
-    digits = 1;
-  }
-  if (percent === 0) return "0%";
-  return formatPct(percent, digits);
+  // Tenths of the displayed bps. Math.round clears the residue of a one-decimal value.
+  const tenths = Math.round(roundBpsForDisplay(value) * 10);
+  if (tenths === 0) return "0%";
+  // 1,000 bps is 10%. 10,000 tenths is that threshold.
+  if (Math.abs(tenths) >= 10_000) return formatPercentUnits(divHalfUp(tenths, 100), 1);
+  return formatPercentUnits(divHalfUp(tenths, 10), 2);
 }
