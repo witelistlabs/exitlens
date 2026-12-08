@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { exitLiquidityLimit } from "@/lib/calc/exit-cap";
 import { pastTolerance } from "@/lib/calc/tolerance";
 import { ringSegments, sellCostReading, toBps } from "@/lib/calc/costs";
-import { formatBps, formatPct, formatPrecise, formatQuoteTime, formatUsd, formatUsdCompact, shortMint } from "@/lib/format";
+import { formatBps, formatBpsPct, formatPct, formatPrecise, formatQuoteTime, formatUsd, formatUsdCompact, shortMint } from "@/lib/format";
 import { maskOffensive } from "@/lib/moderation";
 import { settledExitRungs, type RungState } from "@/lib/quotes/rungs";
 import { CostRing, SEGMENT_STYLE, SizeChart, tokensText, UNUSED } from "@/components/Charts";
@@ -255,23 +255,23 @@ function CostPanel({
         </div>
       </div>
       <div className="grid gap-4 p-4 sm:gap-6 sm:p-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
-        <div className="flex items-center justify-center gap-4 md:flex-col md:items-start">
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center md:flex-col md:items-start">
           <span className="sm:hidden"><CostRing segments={segments} bindingBps={reading.bindingBps} toleranceBps={toleranceBps} pending={pending} size={156} /></span>
           <span className="hidden sm:block"><CostRing segments={segments} bindingBps={reading.bindingBps} toleranceBps={toleranceBps} pending={pending} size={204} /></span>
-          <ul className="space-y-1.5 text-[11px] text-muted md:w-[204px]">
+          <ul className="w-full self-stretch space-y-1.5 text-[11px] text-muted sm:w-auto sm:self-center md:w-[220px] md:self-start">
             {segments.filter((segment) => segment.bps > 0).map(({ id, bps }) => (
-              <li key={id} className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-sm" style={{ background: past ? SEGMENT_STYLE[id].past : SEGMENT_STYLE[id].colour }} aria-hidden="true" />
+              <li key={id} className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: past ? SEGMENT_STYLE[id].past : SEGMENT_STYLE[id].colour }} aria-hidden="true" />
                   {id === "gap" ? "Reference gap" : SEGMENT_STYLE[id].label.replace("Jupiter price ", "Price ")}
                 </span>
-                <span className="num text-ink">{pending ? "" : formatBps(bps)}</span>
+                <span className="num shrink-0 whitespace-nowrap text-ink">{pending ? "" : <BpsFigure value={bps} />}</span>
               </li>
             ))}
             {!pending && reading.bindingBps != null && toleranceBps - Math.max(reading.bindingBps, 0) > 0.05 ? (
-              <li className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: UNUSED }} aria-hidden="true" />Unused tolerance</span>
-                <span className="num text-ink">{formatBps(toleranceBps - Math.max(reading.bindingBps, 0))}</span>
+              <li className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: UNUSED }} aria-hidden="true" />Unused tolerance</span>
+                <span className="num shrink-0 whitespace-nowrap text-ink"><BpsFigure value={toleranceBps - Math.max(reading.bindingBps, 0)} /></span>
               </li>
             ) : null}
           </ul>
@@ -317,18 +317,29 @@ function CellStat({ label, value }: { label: string; value: string | null }) {
   );
 }
 
+/** Basis points as the main figure, with the percent equivalent in muted text. */
+function BpsFigure({ value }: { value: number | null | undefined }) {
+  if (value == null || !Number.isFinite(value)) return <>{formatBps(value)}</>;
+  return (
+    <>
+      {formatBps(value)}
+      <span className="text-[0.9em] font-normal text-muted"> ({formatBpsPct(value)})</span>
+    </>
+  );
+}
+
 function ComponentBar({ label, value, scale, toleranceBps, binding, note }: { label: string; value: number | null; scale: number; toleranceBps?: number; binding?: boolean; note?: string }) {
   const past = toleranceBps != null && value != null && value > toleranceBps;
   const tone = past ? "bg-warn" : binding ? "bg-ink" : "bg-ink/60";
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-muted">
+      <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
+        <span className="min-w-0 text-muted">
           {label}
-          {binding ? <span className="ml-2 rounded border border-line px-1 py-px text-[10px] uppercase tracking-[0.08em] text-ink">Binding</span> : null}
+          {binding ? <span className="ml-2 whitespace-nowrap rounded border border-line px-1 py-px text-[10px] uppercase tracking-[0.08em] text-ink">Binding</span> : null}
         </span>
-        <span className={`num font-medium ${past ? "text-warn" : "text-ink"}`}>
-          {formatBps(value)}
+        <span className={`num shrink-0 whitespace-nowrap font-medium ${past ? "text-warn" : "text-ink"}`}>
+          <BpsFigure value={value} />
           {past ? <span className="ml-1.5 text-xs" aria-label="past tolerance">▲</span> : null}
         </span>
       </div>

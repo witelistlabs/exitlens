@@ -1,4 +1,4 @@
-import { formatBps, formatPct, formatPrecise, formatUsd, formatUsdCompact } from "@/lib/format";
+import { formatBps, formatBpsPct, formatPct, formatPrecise, formatUsd, formatUsdCompact } from "@/lib/format";
 import { Skeleton } from "@/components/ui";
 import type { Candle, QuoteRung } from "@/lib/types";
 import type { RingSegment } from "@/lib/calc/costs";
@@ -69,6 +69,10 @@ export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 1
   const circumference = 2 * Math.PI * radius;
   const centre = size / 2;
   const past = bindingBps != null && bindingBps > toleranceBps;
+  const ariaLabel =
+    bindingBps == null
+      ? "Binding reading unavailable"
+      : `${formatBps(bindingBps)} (${formatBpsPct(bindingBps)}) of ${formatBps(toleranceBps)} (${formatBpsPct(toleranceBps)}) tolerance${past ? ", past tolerance" : ""}`;
   const scale = Math.max(toleranceBps, bindingBps ?? 0, 1);
   const visible = segments.filter((segment) => segment.bps > 0);
   const gap = visible.length > 1 ? 2.5 : 0;
@@ -84,7 +88,7 @@ export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 1
   const tolRad = (tolAngle * Math.PI) / 180;
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={bindingBps == null ? "Binding reading unavailable" : `${formatBps(bindingBps)} of ${formatBps(toleranceBps)} tolerance${past ? ", past tolerance" : ""}`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={ariaLabel}>
         <circle cx={centre} cy={centre} r={radius} fill="none" stroke={LINE} strokeWidth={stroke} />
         {!pending && toleranceBps > 0 && used < (Math.min(toleranceBps, scale) / scale) * circumference ? (
           <circle
@@ -113,7 +117,7 @@ export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 1
                 strokeDashoffset={-start}
                 transform={`rotate(-90 ${centre} ${centre})`}
               >
-                <title>{`${SEGMENT_STYLE[segment.id].label}: ${formatBps(segment.bps)}`}</title>
+                <title>{`${SEGMENT_STYLE[segment.id].label}: ${formatBps(segment.bps)} (${formatBpsPct(segment.bps)})`}</title>
               </circle>
             ))
           : null}
@@ -134,13 +138,24 @@ export function CostRing({ segments, bindingBps, toleranceBps, pending, size = 1
           <Skeleton className="h-8 w-24" />
         ) : (
           <>
-            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted">Total</span>
+            <span className="text-[10px] font-medium uppercase leading-none tracking-[0.14em] text-muted">Total</span>
             <span className={`num mt-0.5 font-semibold leading-none tracking-[-0.02em] ${past ? "text-warn" : "text-ink"}`} style={{ fontSize: size * 0.18 }}>
               {bindingBps == null ? "n/a" : formatBps(Math.max(bindingBps, 0)).replace(" bps", "")}
             </span>
-            <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted">bps</span>
+            {bindingBps != null ? (
+              <span className="num mt-1 text-[10px] leading-none text-muted">{formatBpsPct(Math.max(bindingBps, 0))}</span>
+            ) : null}
+            <span className="mt-0.5 text-[10px] font-medium uppercase leading-none tracking-[0.12em] text-muted">bps</span>
             <span className={`num mt-1 text-[10px] leading-tight ${past ? "font-medium text-warn" : "text-muted"}`}>
-              {past ? <>▲ Past<br />tolerance</> : <>of {formatBps(toleranceBps)}<br />tolerance</>}
+              {past ? (
+                <>▲ Past<br />tolerance</>
+              ) : (
+                <>
+                  <span className="whitespace-nowrap">of {formatBps(toleranceBps)} ({formatBpsPct(toleranceBps)})</span>
+                  <br />
+                  tolerance
+                </>
+              )}
             </span>
           </>
         )}

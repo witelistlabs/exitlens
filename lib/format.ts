@@ -141,3 +141,17 @@ export function formatBps(value: number | null | undefined): string {
   const text = rounded.toLocaleString("en-GB", { maximumFractionDigits: 1 });
   return `${Object.is(rounded, -0) ? "0" : text} bps`;
 }
+
+/**
+ * Percent equivalent of a basis point figure. 100 bps is 1%.
+ * Two decimal places under 10%, one decimal place from 10% up, with trailing zeros removed.
+ * Missing or non-finite values match formatBps.
+ */
+export function formatBpsPct(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "Unavailable";
+  const percent = value / 100;
+  const digits = Math.abs(percent) >= 10 ? 1 : 2;
+  const rounded = Number(percent.toFixed(digits));
+  if (rounded === 0) return "0%";
+  return formatPct(rounded, digits);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact, formatUsdShort } from "@/lib/format";
+import { formatBps, formatBpsPct, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact, formatUsdShort } from "@/lib/format";
 
 describe("number formatting", () => {
   it("keeps Bonk-scale prices exact instead of rounding them to 0.000002", () => {
@@ -56,6 +56,30 @@ describe("formatBps", () => {
   it("says unavailable for missing values", () => {
     expect(formatBps(null)).toBe("Unavailable");
     expect(formatBps(Number.NaN)).toBe("Unavailable");
+  });
+});
+
+describe("formatBpsPct", () => {
+  it("shows the percent beside a basis point figure, with 100 bps as 1%", () => {
+    expect(formatBpsPct(34)).toBe("0.34%");
+    expect(formatBpsPct(8.2)).toBe("0.08%");
+    expect(formatBpsPct(100)).toBe("1%");
+    expect(formatBpsPct(66)).toBe("0.66%");
+    expect(formatBpsPct(1250)).toBe("12.5%");
+    expect(formatBpsPct(0)).toBe("0%");
+    expect(formatBpsPct(50)).toBe("0.5%");
+  });
+
+  it("keeps the sign on negative values", () => {
+    expect(formatBpsPct(-34)).toBe("-0.34%");
+    expect(formatBpsPct(-1254)).toBe("-12.5%");
+  });
+
+  it("says unavailable for missing or non-finite values", () => {
+    expect(formatBpsPct(null)).toBe("Unavailable");
+    expect(formatBpsPct(undefined)).toBe("Unavailable");
+    expect(formatBpsPct(Number.NaN)).toBe("Unavailable");
+    expect(formatBpsPct(Number.POSITIVE_INFINITY)).toBe("Unavailable");
   });
 });
 
