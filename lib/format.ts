@@ -134,10 +134,54 @@ export function shortMint(mint: string): string {
   return `${mint.slice(0, 4)}…${mint.slice(-4)}`;
 }
 
+/**
+ * The basis point value formatBps prints. One decimal under 10 bps, whole numbers from 10 up.
+ * This is the only rounding step for a displayed bps figure.
+ */
+export function roundBpsForDisplay(value: number): number {
+  return Math.abs(value) < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+}
+
 /** Basis points with tabular-friendly rounding: one decimal under 10 bps, whole numbers above. */
 export function formatBps(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
-  const rounded = Math.abs(value) < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+  const rounded = roundBpsForDisplay(value);
   const text = rounded.toLocaleString("en-GB", { maximumFractionDigits: 1 });
   return `${Object.is(rounded, -0) ? "0" : text} bps`;
+}
+
+/** Integer division, half away from zero. */
+function divHalfUp(numerator: number, denominator: number): number {
+  const negative = numerator < 0;
+  const rounded = Math.floor((Math.abs(numerator) + Math.floor(denominator / 2)) / denominator);
+  return negative ? -rounded : rounded;
+}
+
+/** Format an integer number of 10^-digits percent units, trimming trailing zeros. */
+function formatPercentUnits(units: number, digits: number): string {
+  if (units === 0) return "0%";
+  const negative = units < 0;
+  const abs = Math.abs(units);
+  const scale = 10 ** digits;
+  const whole = Math.floor(abs / scale);
+  const fraction = String(abs % scale).padStart(digits, "0").replace(/0+$/, "");
+  const wholeText = whole.toLocaleString("en-GB");
+  return `${negative ? "-" : ""}${fraction ? `${wholeText}.${fraction}` : wholeText}%`;
+}
+
+/**
+ * Percent equivalent of the basis point figure formatBps prints. 100 bps is 1%.
+ * Taken from roundBpsForDisplay, not the raw input, using integer arithmetic.
+ * Two decimal places under 10%, one from 10% up, chosen from that displayed value.
+ * Ties round half away from zero. Trailing zeros are removed.
+ * Missing or non-finite values match formatBps.
+ */
+export function formatBpsPct(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "Unavailable";
+  // Tenths of the displayed bps. Math.round clears the residue of a one-decimal value.
+  const tenths = Math.round(roundBpsForDisplay(value) * 10);
+  if (tenths === 0) return "0%";
+  // 1,000 bps is 10%. 10,000 tenths is that threshold.
+  if (Math.abs(tenths) >= 10_000) return formatPercentUnits(divHalfUp(tenths, 100), 1);
+  return formatPercentUnits(divHalfUp(tenths, 10), 2);
 }

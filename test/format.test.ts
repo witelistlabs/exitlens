@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact, formatUsdShort } from "@/lib/format";
+import { formatBps, formatBpsPct, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact, formatUsdShort } from "@/lib/format";
 
 describe("number formatting", () => {
   it("keeps Bonk-scale prices exact instead of rounding them to 0.000002", () => {
@@ -56,6 +56,110 @@ describe("formatBps", () => {
   it("says unavailable for missing values", () => {
     expect(formatBps(null)).toBe("Unavailable");
     expect(formatBps(Number.NaN)).toBe("Unavailable");
+  });
+});
+
+describe("formatBpsPct", () => {
+  it("shows the percent beside a basis point figure, with 100 bps as 1%", () => {
+    expect(formatBpsPct(34)).toBe("0.34%");
+    expect(formatBpsPct(8.2)).toBe("0.08%");
+    expect(formatBpsPct(100)).toBe("1%");
+    expect(formatBpsPct(66)).toBe("0.66%");
+    expect(formatBpsPct(1250)).toBe("12.5%");
+    expect(formatBpsPct(0)).toBe("0%");
+    expect(formatBpsPct(50)).toBe("0.5%");
+    expect(formatBpsPct(0.4)).toBe("0%");
+    expect(formatBpsPct(1000)).toBe("10%");
+  });
+
+  it("rounds halfway cases from the bps figure formatBps prints", () => {
+    expect(formatBps(0.45)).toBe("0.5 bps");
+    expect(formatBpsPct(0.45)).toBe("0.01%");
+    expect(formatBps(1.45)).toBe("1.5 bps");
+    expect(formatBpsPct(1.45)).toBe("0.02%");
+    expect(formatBps(1.5)).toBe("1.5 bps");
+    expect(formatBpsPct(1.5)).toBe("0.02%");
+    expect(formatBps(15.5)).toBe("16 bps");
+    expect(formatBpsPct(15.5)).toBe("0.16%");
+    expect(formatBps(999.5)).toBe("1,000 bps");
+    expect(formatBpsPct(999.5)).toBe("10%");
+    expect(formatBps(1004.5)).toBe("1,005 bps");
+    expect(formatBpsPct(1004.5)).toBe("10.1%");
+    expect(formatBps(1004.9)).toBe("1,005 bps");
+    expect(formatBpsPct(1004.9)).toBe("10.1%");
+    expect(formatBps(1044.5)).toBe("1,045 bps");
+    expect(formatBpsPct(1044.5)).toBe("10.5%");
+    expect(formatBps(1045)).toBe("1,045 bps");
+    expect(formatBpsPct(1045)).toBe("10.5%");
+    expect(formatBps(1250)).toBe("1,250 bps");
+    expect(formatBpsPct(1250)).toBe("12.5%");
+  });
+
+  it("keeps the sign on negative values", () => {
+    expect(formatBpsPct(-34)).toBe("-0.34%");
+    expect(formatBpsPct(-1254)).toBe("-12.5%");
+    expect(formatBps(-1.5)).toBe("-1.5 bps");
+    expect(formatBpsPct(-1.5)).toBe("-0.02%");
+    expect(formatBps(-15.5)).toBe("-15 bps");
+    expect(formatBpsPct(-15.5)).toBe("-0.15%");
+    expect(formatBps(-999.5)).toBe("-999 bps");
+    expect(formatBpsPct(-999.5)).toBe("-9.99%");
+    expect(formatBps(-1045)).toBe("-1,045 bps");
+    expect(formatBpsPct(-1045)).toBe("-10.5%");
+  });
+
+  it("says unavailable for missing or non-finite values", () => {
+    expect(formatBpsPct(null)).toBe("Unavailable");
+    expect(formatBpsPct(undefined)).toBe("Unavailable");
+    expect(formatBpsPct(Number.NaN)).toBe("Unavailable");
+    expect(formatBpsPct(Number.POSITIVE_INFINITY)).toBe("Unavailable");
+    expect(formatBpsPct(Number.NEGATIVE_INFINITY)).toBe("Unavailable");
+  });
+});
+
+/** Half away from zero. Independent of formatBpsPct, so the property test can disagree with a bad implementation. */
+function divHalfUp(numerator: number, denominator: number): number {
+  const negative = numerator < 0;
+  const rounded = Math.floor((Math.abs(numerator) + Math.floor(denominator / 2)) / denominator);
+  return negative ? -rounded : rounded;
+}
+
+function formatPercentUnits(units: number, digits: number): string {
+  if (units === 0) return "0%";
+  const negative = units < 0;
+  const abs = Math.abs(units);
+  const scale = 10 ** digits;
+  const whole = Math.floor(abs / scale);
+  const fraction = String(abs % scale).padStart(digits, "0").replace(/0+$/, "");
+  const wholeText = whole.toLocaleString("en-GB");
+  return `${negative ? "-" : ""}${fraction ? `${wholeText}.${fraction}` : wholeText}%`;
+}
+
+/** Correctly rounded percent of the number inside a formatBps string, parsed as digits not as a float. */
+function percentOfPrintedBps(printed: string): string {
+  if (!printed.endsWith(" bps")) throw new Error(`not a bps figure: ${printed}`);
+  const body = printed.slice(0, -4).replace(/,/g, "");
+  const negative = body.startsWith("-");
+  const unsigned = negative ? body.slice(1) : body;
+  const [wholeText, fraction = ""] = unsigned.split(".");
+  if (fraction.length > 1) throw new Error(`unexpected bps fraction: ${printed}`);
+  const tenths = (Number(wholeText) * 10 + (fraction === "" ? 0 : Number(fraction))) * (negative ? -1 : 1);
+  if (tenths === 0) return "0%";
+  const oneDecimal = Math.abs(tenths) >= 10_000;
+  return formatPercentUnits(divHalfUp(tenths, oneDecimal ? 100 : 10), oneDecimal ? 1 : 2);
+}
+
+describe("formatBpsPct agrees with formatBps", () => {
+  it("equals the rounded percent of the printed bps figure across a sweep", () => {
+    const samples = [0.45, 1.45, 1.5, 15.5, 999.5, 1004.5, 1004.9, 1044.5, 1045, 1250];
+    for (let step = -1500 * 20; step <= 1500 * 20; step += 1) samples.push(step / 20);
+    for (const value of samples) {
+      const printed = formatBps(value);
+      const expected = percentOfPrintedBps(printed);
+      if (formatBpsPct(value) !== expected) {
+        expect(formatBpsPct(value), `${value} prints ${printed}`).toBe(expected);
+      }
+    }
   });
 });
 
