@@ -28,4 +28,15 @@ describe("devnet memo failures", () => {
   it("stays general when the failure is not a simulation", () => {
     expect(describeMemoFailure(new Error("Network request failed")).message).toBe("The devnet memo was not sent.");
   });
+
+  it("says nothing was sent when the RPC is not devnet and keeps the rest for disclosure", () => {
+    const error = Object.assign(
+      new Error("The memo RPC is not Solana devnet, so nothing was sent. Set NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL to a devnet endpoint."),
+      { logs: ["rpc log line"] },
+    );
+    const result = describeMemoFailure(error);
+    expect(result.message).toBe("The memo RPC is not Solana devnet, so nothing was sent.");
+    expect(result.detail).toContain("NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL");
+    expect(result.detail).toContain("rpc log line");
+  });
 });

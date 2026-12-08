@@ -30,7 +30,7 @@ export function explorerTxUrl(signature: string): string {
 
 /**
  * A short message for a failed devnet memo, with the raw error kept for a disclosure.
- * Unfunded wallets and insufficient lamports are named. Other simulation failures stay general.
+ * A devnet refusal, an unfunded wallet, and insufficient lamports are named. Other simulation failures stay general.
  */
 export function describeMemoFailure(error: unknown): { message: string; detail: string | null } {
   const messageText = error instanceof Error ? error.message : typeof error === "string" ? error : "";
@@ -39,12 +39,15 @@ export function describeMemoFailure(error: unknown): { message: string; detail: 
     : [];
   const detail = [messageText, logs.length ? logs.join("\n") : ""].filter(Boolean).join("\n").trim();
   const haystack = detail.toLowerCase();
+  const notDevnet = messageText.toLowerCase().includes("not solana devnet");
   const unfunded = haystack.includes("insufficient lamport") || haystack.includes("insufficient fund") || haystack.includes("no record of a prior credit") || haystack.includes("debit an account");
   const simulated = haystack.includes("simulation") || haystack.includes("blockhash");
-  const message = unfunded
-    ? "This wallet does not have enough devnet SOL for the memo fee."
-    : simulated
-      ? "The devnet memo was not sent. The transaction simulation failed."
-      : "The devnet memo was not sent.";
+  const message = notDevnet
+    ? "The memo RPC is not Solana devnet, so nothing was sent."
+    : unfunded
+      ? "This wallet does not have enough devnet SOL for the memo fee."
+      : simulated
+        ? "The devnet memo was not sent. The transaction simulation failed."
+        : "The devnet memo was not sent.";
   return { message, detail: detail && detail !== message ? detail : null };
 }

@@ -70,11 +70,24 @@ describe("bag quote plan", () => {
 
   it("sends the bag value to the exit simulator as the position size", () => {
     expect(exitHref(MINT_A, 1234.567)).toBe(`/exit?mint=${encodeURIComponent(MINT_A)}&size=1234.57`);
+    expect(exitHref(MINT_A, 2500)).toBe(`/exit?mint=${encodeURIComponent(MINT_A)}&size=2500`);
     expect(exitHref(MINT_A, null)).toBe(`/exit?mint=${encodeURIComponent(MINT_A)}`);
     expect(positionSizeFromQuery("1234.57")).toBe(1234.57);
+    expect(positionSizeFromQuery("2500")).toBe(2500);
     expect(positionSizeFromQuery("0")).toBeNull();
     expect(positionSizeFromQuery("nope")).toBeNull();
     expect(positionSizeFromQuery(null)).toBeNull();
+  });
+
+  it("leaves an over cap or non decimal size off the exit link", () => {
+    const mintOnly = `/exit?mint=${encodeURIComponent(MINT_A)}`;
+    expect(exitHref(MINT_A, 10_000_001)).toBe(mintOnly);
+    expect(exitHref(MINT_A, 20_000_000)).toBe(mintOnly);
+    expect(exitHref(MINT_A, 1e20)).toBe(mintOnly);
+    expect(positionSizeFromQuery("10000001")).toBeNull();
+    expect(positionSizeFromQuery("1e20")).toBeNull();
+    expect(positionSizeFromQuery("0x10")).toBeNull();
+    expect(positionSizeFromQuery("2500")).toBe(2500);
   });
 
   it("explains why a bag is not quoted", () => {
