@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindingPercent, exitVerdict, type VerdictRung } from "@/lib/calc/verdict";
+import { BINDING_LINE, bindingPercent, bindingPhrase, exitVerdict, type QuotedSize, type VerdictRung } from "@/lib/calc/verdict";
 
 function rung(multiple: number, slippage: number | null, impact: number | null, status: VerdictRung["status"] = "done"): VerdictRung {
   return {
@@ -50,6 +50,16 @@ describe("exit-capacity verdict", () => {
       missingSizeUsd: 2000,
       error: "Jupiter rate limit reached.",
     });
+  });
+
+  it("names the worse of slippage and price impact", () => {
+    const bonk: QuotedSize = { sizeUsd: 10_000, slippagePercent: 0.07, adverseImpactPercent: 0.19 };
+    expect(bindingPercent(bonk)).toBe(0.19);
+    expect(bindingPhrase(bonk)).toBe("0.19% price impact");
+    expect(bindingPhrase({ sizeUsd: 10_000, slippagePercent: 0.4, adverseImpactPercent: 0.19 })).toBe("0.4% slippage");
+    expect(bindingPhrase({ sizeUsd: 10_000, slippagePercent: 0.2, adverseImpactPercent: 0.2 })).toBe("0.2% slippage");
+    expect(bindingPhrase({ sizeUsd: 1, slippagePercent: null, adverseImpactPercent: null })).toBe("a reading that is unavailable");
+    expect(BINDING_LINE).toBe("ExitLens shows the worse of slippage and price impact, so the cost is never understated.");
   });
 
   it("uses the quoted values as they are, even when impact is not monotonic", () => {

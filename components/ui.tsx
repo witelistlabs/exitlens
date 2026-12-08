@@ -166,7 +166,11 @@ export function Attribution() {
         <a className="underline decoration-line underline-offset-2 hover:text-ink" href="https://www.coingecko.com/en/api">
           Powered by Coingecko API
         </a>
+        <a className="underline decoration-line underline-offset-2 hover:text-ink" href="https://github.com/witelistlabs/exitlens">
+          Code on GitHub
+        </a>
       </p>
+      <p>Built for CoinGecko Long Tail 2026</p>
       <p>Jupiter quotes are point-in-time estimates. ExitLens does not send a swap and does not move mainnet funds.</p>
       <p>ExitLens by Witelist Labs.</p>
     </footer>

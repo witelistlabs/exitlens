@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { USDC_MINT } from "@/lib/calc/slippage";
 import type { QuoteRung } from "@/lib/types";
-import { bagCost, bagQuotePlan, holdingsFromParsedAccounts, nativeSolHolding, totalShortfall, valueBags, WSOL_MINT, type Bag } from "@/lib/wallet/holdings";
+import { PublicKey } from "@solana/web3.js";
+import { exitHref, positionSizeFromQuery } from "@/lib/page-query";
+import { bagCost, bagQuotePlan, EXAMPLE_WALLET_ADDRESS, holdingsFromParsedAccounts, nativeSolHolding, totalShortfall, valueBags, WSOL_MINT, type Bag } from "@/lib/wallet/holdings";
 
 const MINT_A = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const MINT_B = "ATLASXmbPQxBUYbxPsV97usA3fPQYEqzQBUHgiFCUsXx";
@@ -66,6 +68,15 @@ describe("bag quote plan", () => {
     });
   });
 
+  it("sends the bag value to the exit simulator as the position size", () => {
+    expect(exitHref(MINT_A, 1234.567)).toBe(`/exit?mint=${encodeURIComponent(MINT_A)}&size=1234.57`);
+    expect(exitHref(MINT_A, null)).toBe(`/exit?mint=${encodeURIComponent(MINT_A)}`);
+    expect(positionSizeFromQuery("1234.57")).toBe(1234.57);
+    expect(positionSizeFromQuery("0")).toBeNull();
+    expect(positionSizeFromQuery("nope")).toBeNull();
+    expect(positionSizeFromQuery(null)).toBeNull();
+  });
+
   it("explains why a bag is not quoted", () => {
     expect(bagQuotePlan(bag({ mint: USDC_MINT }), 1).ok).toBe(false);
     expect(bagQuotePlan(bag({ priceUsd: null, valueUsd: null }), 1)).toMatchObject({ ok: false, reason: expect.stringContaining("No CoinGecko price") });
@@ -101,6 +112,13 @@ function rung(sell: Partial<NonNullable<QuoteRung["sell"]>> | null): QuoteRung {
     buyError: null,
   };
 }
+
+describe("example wallet", () => {
+  it("is the known public address and can be read without a signature", () => {
+    expect(EXAMPLE_WALLET_ADDRESS).toBe("ASTyfSima4LLAdDgoFGkgqoKowG1LZFDr9fAQrg7iaJZ");
+    expect(new PublicKey(EXAMPLE_WALLET_ADDRESS).toBase58()).toBe(EXAMPLE_WALLET_ADDRESS);
+  });
+});
 
 describe("bag cost", () => {
   it("uses the existing cost reading and tolerance rule", () => {

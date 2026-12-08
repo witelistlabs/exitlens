@@ -27,3 +27,24 @@ export function buildMemoTransaction(feePayer: PublicKey, hash: string, recentBl
 export function explorerTxUrl(signature: string): string {
   return `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
 }
+
+/**
+ * A short message for a failed devnet memo, with the raw error kept for a disclosure.
+ * Unfunded wallets and insufficient lamports are named. Other simulation failures stay general.
+ */
+export function describeMemoFailure(error: unknown): { message: string; detail: string | null } {
+  const messageText = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const logs = error && typeof error === "object" && "logs" in error && Array.isArray((error as { logs?: unknown }).logs)
+    ? (error as { logs: unknown[] }).logs.filter((line): line is string => typeof line === "string")
+    : [];
+  const detail = [messageText, logs.length ? logs.join("\n") : ""].filter(Boolean).join("\n").trim();
+  const haystack = detail.toLowerCase();
+  const unfunded = haystack.includes("insufficient lamport") || haystack.includes("insufficient fund") || haystack.includes("no record of a prior credit") || haystack.includes("debit an account");
+  const simulated = haystack.includes("simulation") || haystack.includes("blockhash");
+  const message = unfunded
+    ? "This wallet does not have enough devnet SOL for the memo fee."
+    : simulated
+      ? "The devnet memo was not sent. The transaction simulation failed."
+      : "The devnet memo was not sent.";
+  return { message, detail: detail && detail !== message ? detail : null };
+}

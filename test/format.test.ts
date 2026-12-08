@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatBpsPct, formatNumber, formatPct, formatPrecise, formatScientific, formatUsd, formatUsdCompact, formatUsdShort } from "@/lib/format";
+import { formatBps, formatBpsPct, formatNumber, formatPct, formatPrecise, formatScientific, formatSignificantPlain, formatUsd, formatUsdCompact, formatUsdShort } from "@/lib/format";
 
 describe("number formatting", () => {
   it("keeps Bonk-scale prices exact instead of rounding them to 0.000002", () => {
@@ -37,6 +37,11 @@ describe("number formatting", () => {
 
   it("formats dollars for tiny prices and headlines", () => {
     expect(formatUsd(0.00000192)).toBe("US$0.00000192");
+    expect(formatSignificantPlain(0.000001904, 4)).toBe("0.000001904");
+    expect(formatUsd(0.000001904)).toBe("US$0.000001904");
+    expect(formatUsd(0.000001904)).not.toBe("US$0.0000019");
+    expect(formatUsd(-0.000001904)).toBe("-US$0.000001904");
+    expect(formatUsd(1.904e-7)).toBe("US$0.0000001904");
     expect(formatUsd(1.89e-9)).toBe("US$1.89 × 10⁻⁹");
     expect(formatUsd(558.1395)).toBe("US$558.14");
     expect(formatUsd(0)).toBe("US$0.00");

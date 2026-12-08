@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CATEGORY_LABEL, executionCategory, highestCategory } from "@/lib/calc/categories";
 import { QUOTE_MULTIPLES } from "@/lib/calc/slippage";
+import { acceptSettledQuote, acceptTokenResponse, bootMint, detailForPage } from "@/lib/page-token";
 import { ladderFromRungs, pendingRungs, quoteKey, settleRung, type QuoteParams, type RungState } from "@/lib/quotes/rungs";
 import type { QuoteLadder, TokenDetail } from "@/lib/types";
 
@@ -63,6 +64,8 @@ type QuoteContextValue = {
   loading: boolean;
   error: string | null;
   refresh: () => void;
+  /** Mint the ladder and rungs were built for. Null until a token and a reference price are ready. */
+  quotedMint: string | null;
   /** The 1x sell quote for any token and size, from the same store and quote route. */
   sellQuoteFor: (params: QuoteParams) => RungState | null;
   /** Requests a 1x sell quote unless a fresh one is already stored or in flight. */
@@ -109,10 +112,10 @@ export function usePageToken(rawPageMint: string | null) {
   }, [pageMint, load]);
   const wanted = pageMint ?? token.mint;
   const switching = Boolean(pageMint && token.mint !== pageMint);
-  const matches = Boolean(token.detail && wanted && !switching);
+  const detail = detailForPage(pageMint, token.mint, token.detail);
   return {
-    detail: matches ? token.detail : null,
-    loading: token.loading || switching || Boolean(wanted && !matches && !token.error),
+    detail,
+    loading: token.loading || switching || Boolean(wanted && !detail && !token.error),
     error: switching ? null : token.error,
   };
 }
@@ -153,7 +156,7 @@ export function MarketState({ children }: { children: React.ReactNode }) {
 
   const [sizeUsd, setSizeUsd] = useSessionNumber(SIZE_KEY, 1000);
   const [tolerancePercent, setTolerancePercent] = useSessionNumber(TOLERANCE_KEY, 1, true);
-  const [referenceOverride, setReferenceOverride] = useState<number | null>(null);
+  const [referenceOverride, setReferenceOverrideState] = useState<{ mint: string; value: number } | null>(null);
   const [quoteStore, setQuoteStore] = useState<Record<string, QuoteEntry>>({});
   const quoteStoreRef = useRef<Record<string, QuoteEntry>>({});
   const [quoteNonce, setQuoteNonce] = useState(0);
@@ -163,7 +166,7 @@ export function MarketState({ children }: { children: React.ReactNode }) {
   const load = useCallback(async (nextMint: string, force = false) => {
     const target = nextMint.trim();
     const cachedDetail = detailCache.current.get(target);
-    if (!force && cachedDetail && Date.now() - cachedDetail.at < DETAIL_TTL_MS) {
+    if (!force && cachedDetail && cachedDetail.detail.mint === target && Date.now() - cachedDetail.at < DETAIL_TTL_MS) {
       // Cancel any request for another token so its late response cannot land.
       tokenSeq.current += 1;
       tokenAbort.current?.abort();
@@ -180,7 +183,7 @@ export function MarketState({ children }: { children: React.ReactNode }) {
     tokenAbort.current = controller;
     setMint(target);
     setLoaded((current) => (current?.mint === target ? current : null));
-    setReferenceOverride(null);
+    setReferenceOverrideState(null);
     sessionStorage.setItem(SELECTED_KEY, target);
     setTokenLoading(true);
     setTokenError(null);
@@ -189,6 +192,11 @@ export function MarketState({ children }: { children: React.ReactNode }) {
       const body = (await response.json()) as TokenDetail & { error?: string };
       if (id !== tokenSeq.current) return null;
       if (!response.ok) throw new Error(body.error || "Token request failed.");
+      if (!acceptTokenResponse(id, tokenSeq.current, target, body.mint)) {
+        setLoaded(null);
+        setTokenError("The token response did not match the requested mint.");
+        return null;
+      }
       detailCache.current.set(target, { at: Date.now(), detail: body });
       setLoaded({ mint: target, detail: body });
       return body;
@@ -203,16 +211,19 @@ export function MarketState({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const urlMint = new URLSearchParams(window.location.search).get("mint");
     const saved = sessionStorage.getItem(SELECTED_KEY);
-    if (!saved) return;
+    const target = bootMint(urlMint, saved);
+    if (!target) return;
     const timer = window.setTimeout(() => {
-      void load(saved);
+      void load(target);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
 
   const current = loaded && loaded.mint === mint ? loaded.detail : null;
-  const reference = current ? (referenceOverride ?? current.referencePriceUsd) : null;
+  const activeOverride = current && referenceOverride?.mint === current.mint ? referenceOverride.value : null;
+  const reference = current ? (activeOverride ?? current.referencePriceUsd) : null;
   const referenceReady = current?.decimals != null && reference != null && reference > 0 && sizeUsd > 0;
   const quoteParams = useMemo<QuoteParams | null>(() => {
     if (!referenceReady || !current || current.decimals == null || reference == null) return null;
@@ -222,9 +233,9 @@ export function MarketState({ children }: { children: React.ReactNode }) {
       sizeUsd,
       referencePriceUsd: reference,
       slippageBps: Math.max(0, Math.min(10_000, Math.round(tolerancePercent * 100))),
-      referenceKind: referenceOverride != null ? "user_input" : "indicative_coingecko",
+      referenceKind: activeOverride != null ? "user_input" : "indicative_coingecko",
     };
-  }, [referenceReady, current, reference, sizeUsd, tolerancePercent, referenceOverride]);
+  }, [referenceReady, current, reference, sizeUsd, tolerancePercent, activeOverride]);
   const currentKey = quoteParams ? quoteKey(quoteParams) : null;
 
   const quoteParamsRef = useRef<QuoteParams | null>(null);
@@ -260,10 +271,22 @@ export function MarketState({ children }: { children: React.ReactNode }) {
         next[key] = { key, generation: mine, createdAt: Date.now(), params, rungs: pendingRungs(params.sizeUsd) };
         return next;
       });
-      const settle = (state: RungState) =>
+      const settle = (state: RungState, responseMint?: string | null, requireMint = false) =>
         setQuoteStore((store) => {
           const entry = store[key];
-          if (!entry || entry.generation !== mine) return store;
+          if (
+            !entry ||
+            !acceptSettledQuote({
+              aborted: controller.signal.aborted,
+              requestGeneration: mine,
+              entryGeneration: entry.generation,
+              requestedMint: params.mint,
+              responseMint,
+              requireMint,
+            })
+          ) {
+            return store;
+          }
           return { ...store, [key]: { ...entry, rungs: settleRung(entry.rungs, state) } };
         });
       for (const multiple of QUOTE_MULTIPLES) {
@@ -279,11 +302,9 @@ export function MarketState({ children }: { children: React.ReactNode }) {
             if (!response.ok) throw new Error(body.error || "Quote request failed.");
             const rung = body.rungs.find((item) => item.multiple === multiple);
             if (!rung) throw new Error("The quote response did not include this size.");
-            if (controller.signal.aborted) return;
-            settle({ status: "done", multiple, sizeUsd: rung.sizeUsd, rung, fetchedAt: body.fetchedAt, demo: body.demo, assumption: body.assumption });
+            settle({ status: "done", multiple, sizeUsd: rung.sizeUsd, rung, fetchedAt: body.fetchedAt, demo: body.demo, assumption: body.assumption }, body.mint, true);
           })
           .catch((error: unknown) => {
-            if (controller.signal.aborted) return;
             settle({ status: "error", multiple, sizeUsd: rungSize, error: error instanceof Error ? error.message : "Quote request failed." });
           });
       }
@@ -405,11 +426,18 @@ export function MarketState({ children }: { children: React.ReactNode }) {
       setSizeUsd,
       tolerancePercent,
       setTolerancePercent,
-      referenceOverride,
-      setReferenceOverride,
+      referenceOverride: activeOverride,
+      setReferenceOverride: (value: number | null) => {
+        if (value == null || !mint) {
+          setReferenceOverrideState(null);
+          return;
+        }
+        setReferenceOverrideState({ mint, value });
+      },
       ladder,
       rungs,
       loading: quoteLoading,
+      quotedMint: quoteParams?.mint ?? null,
       error: current && !referenceReady
         ? "A reference price and a position size are needed before quotes can run."
         : allFailed
@@ -419,7 +447,7 @@ export function MarketState({ children }: { children: React.ReactNode }) {
       sellQuoteFor,
       ensureSellQuote,
     }),
-    [sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, referenceOverride, ladder, rungs, quoteLoading, current, referenceReady, allFailed, errors, sellQuoteFor, ensureSellQuote],
+    [sizeUsd, setSizeUsd, tolerancePercent, setTolerancePercent, activeOverride, mint, ladder, rungs, quoteLoading, current, referenceReady, allFailed, errors, sellQuoteFor, ensureSellQuote, quoteParams],
   );
 
   return (

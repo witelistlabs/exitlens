@@ -1,4 +1,5 @@
 import { pastTolerance } from "@/lib/calc/tolerance";
+import { formatPct } from "@/lib/format";
 
 export type RungStatus = "pending" | "done" | "error";
 
@@ -56,10 +57,30 @@ export function exitVerdict(rungs: VerdictRung[], tolerancePercent: number): Exi
   return { kind: "all_inside", inside: inside as QuotedSize };
 }
 
+/** The worse of slippage and price impact. On a tie, slippage is the named reading. */
+export function bindingReading(size: QuotedSize): { name: "slippage" | "price impact"; percent: number } | null {
+  const slip = size.slippagePercent != null && Number.isFinite(size.slippagePercent) ? size.slippagePercent : null;
+  const impact = size.adverseImpactPercent != null && Number.isFinite(size.adverseImpactPercent) ? size.adverseImpactPercent : null;
+  if (slip == null && impact == null) return null;
+  if (slip == null) return { name: "price impact", percent: impact as number };
+  if (impact == null || slip >= impact) return { name: "slippage", percent: slip };
+  return { name: "price impact", percent: impact };
+}
+
 /** The worse of slippage and adverse impact, which is the reading tolerance is checked against. */
 export function bindingPercent(size: QuotedSize): number | null {
-  const values = [size.slippagePercent, size.adverseImpactPercent].filter(
-    (value): value is number => value != null && Number.isFinite(value),
-  );
-  return values.length ? Math.max(...values) : null;
+  return bindingReading(size)?.percent ?? null;
 }
+
+/** Names the binding reading, so a headline cannot quote the smaller of the two. */
+export function bindingPhrase(size: QuotedSize): string {
+  const reading = bindingReading(size);
+  if (!reading) return "a reading that is unavailable";
+  if (reading.percent <= 0) {
+    return reading.name === "price impact" ? "no adverse price impact" : "no slippage against the reference price";
+  }
+  return `${formatPct(reading.percent)} ${reading.name}`;
+}
+
+/** Plain line next to an exit cost: the shown figure is the worse reading. */
+export const BINDING_LINE = "ExitLens shows the worse of slippage and price impact, so the cost is never understated.";
