@@ -25,7 +25,7 @@ Target length: 3 minutes. Screen recording of the live app, phone width (390 px 
 **Screen:** Discover, trending Solana pools loading in with their liquidity and volume.
 
 **Voice-over:**
-"On Solana you can buy almost anything in one click. Getting out is a different question. ExitLens answers it before you buy: what would it cost to sell this token, at your size, right now?"
+"On Solana you can buy almost anything in one click, but getting out of your position is a different question. ExitLens now answers that before you buy. What would it cost to sell this token at your desired size right now?"
 
 ## 0:15 to 1:35 · Exit Simulator
 
