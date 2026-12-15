@@ -1,0 +1,12 @@
+sk_test_fake
+ghp without a marker
+xoxb without a dash
+-----BEGIN PUBLIC KEY-----
+not-a-key
+-----END PUBLIC KEY-----
+-----begin public key-----
+-----BEGIN RSA PUBLIC KEY-----
+https://discord.com/invite/example
+https://discord.com/api/v10/guilds/1
+https://example.com/api/webhooks/123/abcdef
+945oAWsDy8DV1H9svAvj9f3gUKz6QLr7drZchUDsS7XW

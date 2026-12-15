@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit --pretty false --incremental false",
-    "test": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest run"
+    "test": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest run",
+    "ip-scan": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tools/ip_scan.ts"
   },
   "dependencies": {
     "@solana-mobile/wallet-standard-mobile": "0.7.1",
