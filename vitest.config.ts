@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["test/**/*.test.ts"],
+    disableConsoleIntercept: process.env.SECRETS_SCAN_LOG === "1",
   },
   resolve: {
     alias: {
