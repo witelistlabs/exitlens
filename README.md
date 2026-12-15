@@ -2,7 +2,7 @@
 
 ExitLens is a mobile-first pre-trade check for Solana tokens. You search a mint, see how liquidity is split across pools, and compare Jupiter quotes for leaving or entering a position at 1x, 2x, 5x and 10x your size. A position planner then caps that size by the cash you are willing to lose at your stop, including slippage and an execution-cost assumption. The app informs you. It does not tell you to buy or sell, and it never sends a mainnet swap.
 
-Live app: [https://exitlens-witelistlabs.vercel.app](https://exitlens-witelistlabs.vercel.app)
+Live app: [https://getexitlens.vercel.app](https://getexitlens.vercel.app)
 
 Demo video: (link to be added)
 

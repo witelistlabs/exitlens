@@ -3,7 +3,7 @@
 CoinGecko Long Tail hackathon (Superteam Earn x CoinGecko API), Trading and Financial Markets track.
 
 - **Repository (public):** https://github.com/witelistlabs/exitlens
-- **Live app:** [https://exitlens-witelistlabs.vercel.app](https://exitlens-witelistlabs.vercel.app)
+- **Live app:** [https://getexitlens.vercel.app](https://getexitlens.vercel.app)
 - **Demo video:** (link to be added)
 - **Licence:** MIT
 - **Built:** during the hackathon window, starting on 4 December 2026. The full commit history is public.
